@@ -3,6 +3,7 @@ import {
   getMyUrls,
   getUrlById,
   deleteUrl,
+  updateUrlStatus,
 } from "./url.service.js";
 
 const createUrl = async (req, res) => {
@@ -98,4 +99,38 @@ const deleteUrlController = async (req, res) => {
   }
 };
 
-export { createUrl, getMyUrlsController, getUrlDetails, deleteUrlController };
+const updateUrlStatusController = async (req, res) => {
+  try {
+    const { urlId } = req.params;
+    const { isActive } = req.body;
+    const userId = req.user.userId;
+
+    if (typeof isActive !== "boolean") {
+      return res.status(400).json({
+        success: false,
+        message: "isActive must be a boolean",
+      });
+    }
+
+    const url = await updateUrlStatus(urlId, userId, isActive);
+
+    return res.status(200).json({
+      success: true,
+      message: "URL status updated successfully",
+      data: url,
+    });
+  } catch (error) {
+    return res.status(404).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+export {
+  createUrl,
+  getMyUrlsController,
+  getUrlDetails,
+  deleteUrlController,
+  updateUrlStatusController,
+};

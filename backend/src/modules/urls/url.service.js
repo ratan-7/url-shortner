@@ -117,4 +117,27 @@ const deleteUrl = async (urlId, userId) => {
   return deletedUrl;
 };
 
-export { createShortUrl, getMyUrls, getUrlById, deleteUrl };
+const updateUrlStatus = async (urlId, userId, isActive) => {
+  const url = await URL.findOneAndUpdate(
+    {
+      _id: urlId,
+      userId,
+      ownerType: "user",
+    },
+    {
+      $set: { isActive },
+    },
+    {
+      new: true,
+      runValidators: true,
+    },
+  );
+
+  if (!url) {
+    throw new Error("URL not found");
+  }
+
+  return url;
+};
+
+export { createShortUrl, getMyUrls, getUrlById, deleteUrl, updateUrlStatus };
