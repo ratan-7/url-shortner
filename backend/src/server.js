@@ -1,11 +1,20 @@
 import app from "./app.js";
 import connectDB from "./infrastructure/database/connection.js";
+import { connectRedis } from "./infrastructure/redis/connection.js";
 import { env } from "./config/env.js";
 
 const startServer = async () => {
   try {
     await connectDB();
 
+    try {
+      await connectRedis();
+    } catch (error) {
+      console.error(
+        "Redis unavailable. Continuing without cache:",
+        error.message,
+      );
+    }
     app.listen(env.PORT, () => {
       console.log(`Server running on port ${env.PORT}`);
     });
