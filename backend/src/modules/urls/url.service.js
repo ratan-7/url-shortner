@@ -80,4 +80,13 @@ const createShortUrl = async ({ originalUrl, userId = null }) => {
   throw new Error("Unable to generate a unique short code");
 };
 
-export { createShortUrl };
+const getMyUrls = async (userId) => {
+  const urls = await URL.find({
+    userId,
+    ownerType: "user",
+  }).sort({ createdAt: -1 });
+
+  return urls;
+};
+
+export { createShortUrl, getMyUrls };
