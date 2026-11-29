@@ -1,4 +1,9 @@
-import { createShortUrl, getMyUrls, getUrlById } from "./url.service.js";
+import {
+  createShortUrl,
+  getMyUrls,
+  getUrlById,
+  deleteUrl,
+} from "./url.service.js";
 
 const createUrl = async (req, res) => {
   try {
@@ -74,4 +79,23 @@ const getUrlDetails = async (req, res) => {
   }
 };
 
-export { createUrl, getMyUrlsController, getUrlDetails };
+const deleteUrlController = async (req, res) => {
+  try {
+    const { urlId } = req.params;
+    const userId = req.user.userId;
+
+    await deleteUrl(urlId, userId);
+
+    return res.status(200).json({
+      success: true,
+      message: "URL deleted successfully",
+    });
+  } catch (error) {
+    return res.status(404).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+export { createUrl, getMyUrlsController, getUrlDetails, deleteUrlController };

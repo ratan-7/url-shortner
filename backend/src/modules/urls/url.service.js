@@ -103,4 +103,18 @@ const getUrlById = async (urlId, userId) => {
   return url;
 };
 
-export { createShortUrl, getMyUrls, getUrlById };
+const deleteUrl = async (urlId, userId) => {
+  const deletedUrl = await URL.findOneAndDelete({
+    _id: urlId,
+    userId,
+    ownerType: "user",
+  });
+
+  if (!deletedUrl) {
+    throw new Error("URL not found");
+  }
+
+  return deletedUrl;
+};
+
+export { createShortUrl, getMyUrls, getUrlById, deleteUrl };
