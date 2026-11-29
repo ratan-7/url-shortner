@@ -89,4 +89,18 @@ const getMyUrls = async (userId) => {
   return urls;
 };
 
-export { createShortUrl, getMyUrls };
+const getUrlById = async (urlId, userId) => {
+  const url = await URL.findOne({
+    _id: urlId,
+    userId,
+    ownerType: "user",
+  });
+
+  if (!url) {
+    throw new Error("URL not found");
+  }
+
+  return url;
+};
+
+export { createShortUrl, getMyUrls, getUrlById };

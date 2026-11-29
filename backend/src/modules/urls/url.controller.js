@@ -1,4 +1,4 @@
-import { createShortUrl, getMyUrls } from "./url.service.js";
+import { createShortUrl, getMyUrls, getUrlById } from "./url.service.js";
 
 const createUrl = async (req, res) => {
   try {
@@ -55,4 +55,23 @@ const getMyUrlsController = async (req, res) => {
   }
 };
 
-export { createUrl, getMyUrlsController };
+const getUrlDetails = async (req, res) => {
+  try {
+    const { urlId } = req.params;
+    const userId = req.user.userId;
+
+    const url = await getUrlById(urlId, userId);
+
+    return res.status(200).json({
+      success: true,
+      data: url,
+    });
+  } catch (error) {
+    return res.status(404).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+export { createUrl, getMyUrlsController, getUrlDetails };
