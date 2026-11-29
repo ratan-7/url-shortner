@@ -13,8 +13,10 @@ const findOriginalUrl = async (shortCode) => {
   if (url.expiresAt && url.expiresAt <= new Date()) {
     throw new Error("Short URL has expired");
   }
-
-  return url.originalUrl;
+  return {
+    originalUrl: url.originalUrl,
+    urlId: url._id,
+  };
 };
 
 export { findOriginalUrl };
