@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import URL from "./url.model.js";
 import { env } from "../../config/env.js";
+import { deleteCache } from "../../infrastructure/redis/cache.service.js";
 
 const generateShortCode = () => {
   return crypto.randomBytes(5).toString("base64url").slice(0, 7);
@@ -114,6 +115,7 @@ const deleteUrl = async (urlId, userId) => {
     throw new Error("URL not found");
   }
 
+  await deleteCache(`url:${deletedUrl.shortCode}`);
   return deletedUrl;
 };
 
@@ -136,6 +138,8 @@ const updateUrlStatus = async (urlId, userId, isActive) => {
   if (!url) {
     throw new Error("URL not found");
   }
+
+  await deleteCache(`url:${url.shortCode}`);
 
   return url;
 };
