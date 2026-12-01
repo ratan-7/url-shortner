@@ -1,8 +1,13 @@
+import crypto from "node:crypto";
 import URL from "../urls/url.model.js";
 import {
   getCache,
   setCache,
 } from "../../infrastructure/redis/cache.service.js";
+import {
+  acquireLock,
+  releaseLock,
+} from "../../infrastructure/redis/lock.service.js";
 
 const findOriginalUrl = async (shortCode) => {
   const cacheKey = `url:${shortCode}`;
@@ -23,44 +28,78 @@ const findOriginalUrl = async (shortCode) => {
     };
   }
 
-  const url = await URL.findOne({
-    shortCode,
-    isActive: true,
-  });
+  const lockKey = `lock:${cacheKey}`;
+  const lockToken = crypto.randomUUID();
+  const lockAcquired = await acquireLock(lockKey, lockToken, 5000);
+  console.log("Lock acquired:", lockAcquired);
 
-  if (!url) {
-    throw new Error("Short URL not found");
+  if (!lockAcquired) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const retryCache = await getCache(cacheKey);
+
+    if (retryCache) {
+      if (!retryCache.isActive) {
+        throw new Error("Short URL not found");
+      }
+
+      if (
+        retryCache.expiresAt &&
+        new Date(retryCache.expiresAt) <= new Date()
+      ) {
+        throw new Error("Short URL has expired");
+      }
+
+      return {
+        originalUrl: retryCache.originalUrl,
+        urlId: retryCache.urlId,
+      };
+    }
+
+    throw new Error("Please retry your request");
   }
 
-  if (url.expiresAt && url.expiresAt <= new Date()) {
-    throw new Error("Short URL has expired");
+  try {
+    const url = await URL.findOne({
+      shortCode,
+      isActive: true,
+    });
+    if (!url) {
+      throw new Error("Short URL not found");
+    }
+
+    if (url.expiresAt && url.expiresAt <= new Date()) {
+      throw new Error("Short URL has expired");
+    }
+
+    const cacheData = {
+      originalUrl: url.originalUrl,
+      urlId: url._id.toString(),
+      isActive: url.isActive,
+      expiresAt: url.expiresAt,
+    };
+
+    let ttl = 300;
+
+    if (url.expiresAt) {
+      const remainingSeconds = Math.floor(
+        (url.expiresAt.getTime() - Date.now()) / 1000,
+      );
+
+      ttl = Math.min(ttl, remainingSeconds);
+    }
+
+    if (ttl > 0) {
+      await setCache(cacheKey, cacheData, ttl);
+    }
+
+    return {
+      originalUrl: url.originalUrl,
+      urlId: url._id.toString(),
+    };
+  } finally {
+    await releaseLock(lockKey, lockToken);
+    console.log("Lock released");
   }
-
-  const cacheData = {
-    originalUrl: url.originalUrl,
-    urlId: url._id.toString(),
-    isActive: url.isActive,
-    expiresAt: url.expiresAt,
-  };
-
-  let ttl = 300;
-
-  if (url.expiresAt) {
-    const remainingSeconds = Math.floor(
-      (url.expiresAt.getTime() - Date.now()) / 1000,
-    );
-
-    ttl = Math.min(ttl, remainingSeconds);
-  }
-
-  if (ttl > 0) {
-    await setCache(cacheKey, cacheData, ttl);
-  }
-
-  return {
-    originalUrl: url.originalUrl,
-    urlId: url._id,
-  };
 };
 
 export { findOriginalUrl };
