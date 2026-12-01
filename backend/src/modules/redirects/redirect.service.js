@@ -34,25 +34,28 @@ const findOriginalUrl = async (shortCode) => {
   console.log("Lock acquired:", lockAcquired);
 
   if (!lockAcquired) {
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    const retryCache = await getCache(cacheKey);
+    const retryDelays = [100, 200, 400, 800];
+    for (const delay of retryDelays) {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      const retryCache = await getCache(cacheKey);
 
-    if (retryCache) {
-      if (!retryCache.isActive) {
-        throw new Error("Short URL not found");
+      if (retryCache) {
+        if (!retryCache.isActive) {
+          throw new Error("Short URL not found");
+        }
+
+        if (
+          retryCache.expiresAt &&
+          new Date(retryCache.expiresAt) <= new Date()
+        ) {
+          throw new Error("Short URL has expired");
+        }
+
+        return {
+          originalUrl: retryCache.originalUrl,
+          urlId: retryCache.urlId,
+        };
       }
-
-      if (
-        retryCache.expiresAt &&
-        new Date(retryCache.expiresAt) <= new Date()
-      ) {
-        throw new Error("Short URL has expired");
-      }
-
-      return {
-        originalUrl: retryCache.originalUrl,
-        urlId: retryCache.urlId,
-      };
     }
 
     throw new Error("Please retry your request");
