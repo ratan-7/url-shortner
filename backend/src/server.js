@@ -2,16 +2,18 @@ import app from "./app.js";
 import connectDB from "./infrastructure/database/connection.js";
 import { connectRedis } from "./infrastructure/redis/connection.js";
 import { env } from "./config/env.js";
+import { startAnalyticsWorker } from "./infrastructure/queue/analytics.worker.js";
 
 const startServer = async () => {
   try {
     await connectDB();
-
     try {
       await connectRedis();
+      startAnalyticsWorker();
+      console.log("Analytics Worker Started");
     } catch (error) {
       console.error(
-        "Redis unavailable. Continuing without cache:",
+        "Redis unavailable. Queue and cache unavailable:",
         error.message,
       );
     }
