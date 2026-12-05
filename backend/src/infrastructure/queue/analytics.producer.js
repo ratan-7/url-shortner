@@ -7,6 +7,7 @@ const addAnalyticsJob = async (analyticsData) => {
       type: "exponential",
       delay: 1000,
     },
+    removeOnFail: false,
   });
 };
 
