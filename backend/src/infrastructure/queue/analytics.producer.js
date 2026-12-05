@@ -8,6 +8,7 @@ const addAnalyticsJob = async (analyticsData) => {
       delay: 1000,
     },
     removeOnFail: false,
+    removeOnComplete: 1000,
   });
 };
 

@@ -31,4 +31,19 @@ const retryAnalyticsJob = async (jobId) => {
   };
 };
 
-export { getFailedAnalyticsJobs, retryAnalyticsJob };
+const getAnalyticsJobState = async (jobId) => {
+  const job = await analyticsQueue.getJob(jobId);
+
+  if (!job) {
+    throw new Error("Analytics job not found");
+  }
+
+  const state = await job.getState();
+
+  return {
+    jobId: job.id,
+    state,
+  };
+};
+
+export { getFailedAnalyticsJobs, retryAnalyticsJob, getAnalyticsJobState };
