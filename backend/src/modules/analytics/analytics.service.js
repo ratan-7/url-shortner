@@ -1,16 +1,40 @@
+import mongoose from "mongoose";
 import URL from "../urls/url.model.js";
 import ClickEvent from "./clickEvent.model.js";
 
-const recordClick = async ({ urlId, referer, userAgent }) => {
-  await URL.findByIdAndUpdate(urlId, {
-    $inc: { clickCount: 1 },
-  });
+const recordClick = async ({ eventId, urlId, referer, userAgent }) => {
+  const session = await mongoose.startSession();
 
-  await ClickEvent.create({
-    urlId,
-    referer: referer || null,
-    userAgent: userAgent || null,
-  });
+  try {
+    await session.withTransaction(async () => {
+      const result = await ClickEvent.updateOne(
+        { eventId },
+        {
+          $setOnInsert: {
+            urlId,
+            referer: referer || null,
+            userAgent: userAgent || null,
+          },
+        },
+        {
+          upsert: true,
+          session,
+        },
+      );
+
+      if (result.upsertedCount === 1) {
+        await URL.findByIdAndUpdate(
+          urlId,
+          {
+            $inc: { clickCount: 1 },
+          },
+          { session },
+        );
+      }
+    });
+  } finally {
+    await session.endSession();
+  }
 };
 
 const getUrlAnalytics = async (urlId) => {
