@@ -7,7 +7,7 @@ const startAnalyticsWorker = () => {
 
   let previousCompletedJobs = 0;
 
-  setInterval(() => {
+  const throughputTimer = setInterval(() => {
     const processedJobs = completedJobs - previousCompletedJobs;
 
     console.log("Worker Throughput:", {
@@ -36,6 +36,12 @@ const startAnalyticsWorker = () => {
 
     console.log(`Analytics job ${job.id} completed`);
     console.log(`Total completed jobs: ${completedJobs}`);
+    const processingDuration = (job.finishedOn - job.processedOn) / 1000;
+
+    console.log("Job Processing Duration:", {
+      jobId: job.id,
+      duration: `${processingDuration.toFixed(2)} seconds`,
+    });
   });
 
   worker.on("failed", (job, error) => {
@@ -44,6 +50,11 @@ const startAnalyticsWorker = () => {
 
   worker.on("error", (error) => {
     console.error("Analytics Worker Error:", error.message);
+  });
+
+  worker.on("closed", () => {
+    clearInterval(throughputTimer);
+    console.log("Throughput monitoring stopped");
   });
 
   return worker;
