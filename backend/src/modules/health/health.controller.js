@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { workerHealth } from "../../infrastructure/queue/analytics.worker.js";
 
 const healthCheck = (req, res) => {
   return res.status(200).json({
@@ -30,4 +31,15 @@ const readinessCheck = (req, res) => {
   });
 };
 
-export { healthCheck, readinessCheck };
+const workerHealthCheck = (req, res) => {
+  const isHealthy = workerHealth.isRunning;
+
+  return res.status(isHealthy ? 200 : 503).json({
+    success: isHealthy,
+    status: isHealthy ? "HEALTHY" : "UNHEALTHY",
+    worker: workerHealth,
+    timestamp: new Date().toISOString(),
+  });
+};
+
+export { healthCheck, readinessCheck, workerHealthCheck };

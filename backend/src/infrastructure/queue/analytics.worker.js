@@ -2,6 +2,12 @@ import { Worker } from "bullmq";
 import { queueConnection } from "./connection.js";
 import { recordClick } from "../../modules/analytics/analytics.service.js";
 
+const workerHealth = {
+  isRunning: false,
+  lastCompletedAt: null,
+  lastError: null,
+};
+
 const startAnalyticsWorker = () => {
   let completedJobs = 0;
 
@@ -31,9 +37,12 @@ const startAnalyticsWorker = () => {
     },
   );
 
+  workerHealth.isRunning = worker.isRunning();
+
   worker.on("completed", (job) => {
     completedJobs++;
-
+    workerHealth.lastCompletedAt = new Date();
+    workerHealth.lastError = null;
     console.log(`Analytics job ${job.id} completed`);
     console.log(`Total completed jobs: ${completedJobs}`);
     const processingDuration = (job.finishedOn - job.processedOn) / 1000;
@@ -45,19 +54,22 @@ const startAnalyticsWorker = () => {
   });
 
   worker.on("failed", (job, error) => {
+    workerHealth.lastError = error.message;
     console.error(`Analytics job ${job?.id} failed:`, error.message);
   });
 
   worker.on("error", (error) => {
+    workerHealth.lastError = error.message;
     console.error("Analytics Worker Error:", error.message);
   });
 
   worker.on("closed", () => {
     clearInterval(throughputTimer);
+    workerHealth.isRunning = false;
     console.log("Throughput monitoring stopped");
   });
 
   return worker;
 };
 
-export { startAnalyticsWorker };
+export { startAnalyticsWorker, workerHealth };
