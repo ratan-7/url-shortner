@@ -1,6 +1,6 @@
 import { findOriginalUrl } from "./redirect.service.js";
-import { addAnalyticsJob } from "../../infrastructure/queue/analytics.producer.js";
 import { randomUUID } from "crypto";
+import OutboxEvent from "../../infrastructure/queue/outbox.model.js";
 
 const redirectUser = async (req, res) => {
   try {
@@ -8,14 +8,18 @@ const redirectUser = async (req, res) => {
     const { originalUrl, urlId } = await findOriginalUrl(shortCode);
     try {
       const eventId = randomUUID();
-      await addAnalyticsJob({
+      await OutboxEvent.create({
         eventId,
-        urlId,
-        referer: req.get("referer"),
-        userAgent: req.get("user-agent"),
+        eventType: "click",
+        payload: {
+          eventId,
+          urlId,
+          referer: req.get("referer"),
+          userAgent: req.get("user-agent"),
+        },
       });
-    } catch (analyticsError) {
-      console.error("Analytics job failed:", analyticsError.message);
+    } catch (outboxError) {
+      console.error("Outbox event save failed:", outboxError.message);
     }
     return res.redirect(302, originalUrl);
   } catch (error) {

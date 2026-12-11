@@ -8,8 +8,35 @@ import {
   acquireLock,
   releaseLock,
 } from "../../infrastructure/redis/lock.service.js";
+import { redisClient } from "../../infrastructure/redis/connection.js";
+
+const findUrlInMongoDB = async (shortCode) => {
+  const url = await URL.findOne({
+    shortCode,
+    isActive: true,
+  });
+
+  if (!url) {
+    throw new Error("Short URL not found");
+  }
+
+  if (url.expiresAt && url.expiresAt <= new Date()) {
+    throw new Error("Short URL has expired");
+  }
+
+  return {
+    originalUrl: url.originalUrl,
+    urlId: url._id.toString(),
+  };
+};
 
 const findOriginalUrl = async (shortCode) => {
+ if (!redisClient.isReady) {
+    console.log("Redis unavailable. Using MongoDB fallback.");
+    return await findUrlInMongoDB(shortCode);
+  }
+
+
   const cacheKey = `url:${shortCode}`;
   const cachedUrl = await getCache(cacheKey);
 

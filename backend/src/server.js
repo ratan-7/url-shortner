@@ -3,19 +3,23 @@ import connectDB from "./infrastructure/database/connection.js";
 import { connectRedis } from "./infrastructure/redis/connection.js";
 import { env } from "./config/env.js";
 import { startAnalyticsWorker } from "./infrastructure/queue/analytics.worker.js";
+import { startOutboxPublisher } from "./infrastructure/queue/outbox.publisher.js";
 
 const startServer = async () => {
   let analyticsWorker = null;
   let server = null;
+  let publisherTimer = null;
   try {
     await connectDB();
     try {
       await connectRedis();
       analyticsWorker = startAnalyticsWorker();
       console.log("Analytics Worker Started");
+      publisherTimer = startOutboxPublisher();
+      console.log("Outbox Publisher Started");
     } catch (error) {
       console.error(
-        "Redis unavailable. Queue and cache unavailable:",
+        "Redis unavailable. Continuing without Redis:",
         error.message,
       );
     }
@@ -35,7 +39,9 @@ const startServer = async () => {
             });
           });
         }
-
+        if (publisherTimer) {
+          clearInterval(publisherTimer);
+        }
         if (analyticsWorker) {
           await analyticsWorker.close();
         }

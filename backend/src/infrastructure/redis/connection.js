@@ -3,20 +3,20 @@ import { env } from "../../config/env.js";
 
 const redisClient = createClient({
   url: env.REDIS_URL,
+  socket: {
+    reconnectStrategy: false,
+  },
 });
 
-redisClient.on("error", (error) => {
-  console.error("Redis Client Error:", error);
+// Required error listener. Logging server.js handle karega.
+redisClient.on("error", () => {});
+
+redisClient.on("ready", () => {
+  console.log("Redis Connected Successfully");
 });
 
 const connectRedis = async () => {
-  try {
-    await redisClient.connect();
-    console.log("Redis Connected Successfully");
-  } catch (error) {
-    console.error("Redis Connection Failed:", error.message);
-    throw error;
-  }
+  await redisClient.connect();
 };
 
 export { redisClient, connectRedis };

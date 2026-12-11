@@ -1,7 +1,9 @@
-import { analyticsQueue } from "./analytics.queue.js";
+import { getAnalyticsQueue } from "./analytics.queue.js";
 
 const addAnalyticsJob = async (analyticsData) => {
+  const analyticsQueue = getAnalyticsQueue();
   await analyticsQueue.add("save-analytics", analyticsData, {
+    jobId: analyticsData.eventId,
     attempts: 3,
     backoff: {
       type: "exponential",

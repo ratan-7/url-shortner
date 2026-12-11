@@ -1,8 +1,16 @@
 import { Queue } from "bullmq";
 import { queueConnection } from "./connection.js";
 
-const analyticsQueue = new Queue("analytics", {
-  connection: queueConnection,
-});
+let analyticsQueue = null;
 
-export { analyticsQueue };
+const getAnalyticsQueue = () => {
+  if (!analyticsQueue) {
+    analyticsQueue = new Queue("analytics", {
+      connection: queueConnection,
+    });
+  }
+
+  return analyticsQueue;
+};
+
+export { getAnalyticsQueue };
