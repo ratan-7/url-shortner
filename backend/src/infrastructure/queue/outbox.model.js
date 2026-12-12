@@ -13,6 +13,11 @@ const outboxEventSchema = new mongoose.Schema(
       required: true,
     },
 
+    leaseToken: {
+      type: String,
+      default: null,
+    },
+
     payload: {
       type: mongoose.Schema.Types.Mixed,
       required: true,

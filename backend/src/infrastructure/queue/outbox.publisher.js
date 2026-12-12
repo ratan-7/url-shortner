@@ -1,8 +1,29 @@
+import { randomUUID } from "node:crypto";
 import OutboxEvent from "./outbox.model.js";
 import { addAnalyticsJob } from "./analytics.producer.js";
 
 const LEASE_TIMEOUT = 60 * 1000;
+
+const renewLease = async (eventId, leaseToken) => {
+  const result = await OutboxEvent.updateOne(
+    {
+      eventId,
+      status: "processing",
+      leaseToken,
+    },
+    {
+      $set: {
+        processingAt: new Date(),
+      },
+    },
+  );
+
+  return result.modifiedCount === 1;
+};
+
 const publishPendingEvents = async () => {
+  const leaseToken = randomUUID();
+
   const event = await OutboxEvent.findOneAndUpdate(
     {
       $or: [
@@ -21,6 +42,7 @@ const publishPendingEvents = async () => {
       $set: {
         status: "processing",
         processingAt: new Date(),
+        leaseToken,
       },
       $inc: {
         attempts: 1,
@@ -39,29 +61,69 @@ const publishPendingEvents = async () => {
   }
 
   console.log("Claimed Outbox event:", event.eventId);
+  const heartbeatTimer = setInterval(async () => {
+    try {
+      const renewed = await renewLease(event.eventId, leaseToken);
+
+      if (renewed) {
+        console.log("Heartbeat renewed:", event.eventId);
+      } else {
+        console.log("Lease renewal failed:", event.eventId);
+      }
+
+      if (!renewed) {
+        console.log("Lease renewal failed:", event.eventId);
+      }
+    } catch (error) {
+      console.error("Heartbeat error:", error.message);
+    }
+  }, 20 * 1000);
 
   try {
     await addAnalyticsJob(event.payload);
-    await OutboxEvent.findByIdAndUpdate(event._id, {
-      $set: {
-        status: "published",
-        publishedAt: new Date(),
-        processingAt: null,
-        lastError: null,
-      },
-    });
 
-    console.log("Outbox Event Published:", event.eventId);
+    const result = await OutboxEvent.updateOne(
+      {
+        _id: event._id,
+        status: "processing",
+        leaseToken,
+      },
+      {
+        $set: {
+          status: "published",
+          publishedAt: new Date(),
+          processingAt: null,
+          leaseToken: null,
+          lastError: null,
+        },
+      },
+    );
+
+    if (result.modifiedCount !== 1) {
+      console.log("Event ownership lost:", event.eventId);
+    } else {
+      console.log("Outbox Event Published:", event.eventId);
+    }
   } catch (error) {
-    await OutboxEvent.findByIdAndUpdate(event._id, {
-      $set: {
-        status: "pending",
-        lastError: error.message,
-        processingAt: null,
+    await OutboxEvent.updateOne(
+      {
+        _id: event._id,
+        status: "processing",
+        leaseToken,
       },
-    });
+      {
+        $set: {
+          status: "pending",
+          processingAt: null,
+          leaseToken: null,
+          lastError: error.message,
+        },
+      },
+    );
 
-    console.log("Outbox Published failed:", error.message);
+    console.log("Outbox Publishing Failed:", error.message);
+  } finally {
+    clearInterval(heartbeatTimer);
   }
 };
 
