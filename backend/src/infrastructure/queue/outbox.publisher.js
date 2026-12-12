@@ -1,10 +1,21 @@
 import OutboxEvent from "./outbox.model.js";
 import { addAnalyticsJob } from "./analytics.producer.js";
 
+const LEASE_TIMEOUT = 60 * 1000;
 const publishPendingEvents = async () => {
   const event = await OutboxEvent.findOneAndUpdate(
     {
-      status: "pending",
+      $or: [
+        {
+          status: "pending",
+        },
+        {
+          status: "processing",
+          processingAt: {
+            $lt: new Date(Date.now() - LEASE_TIMEOUT),
+          },
+        },
+      ],
     },
     {
       $set: {
@@ -35,6 +46,7 @@ const publishPendingEvents = async () => {
       $set: {
         status: "published",
         publishedAt: new Date(),
+        processingAt: null,
         lastError: null,
       },
     });
