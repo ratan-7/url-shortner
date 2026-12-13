@@ -21,6 +21,14 @@ const renewLease = async (eventId, leaseToken) => {
   return result.modifiedCount === 1;
 };
 
+const hasLeaseOwnership = async (eventId, leaseToken) => {
+  return await OutboxEvent.exists({
+    eventId,
+    status: "processing",
+    leaseToken,
+  });
+};
+
 const publishPendingEvents = async () => {
   const leaseToken = randomUUID();
 
@@ -61,6 +69,8 @@ const publishPendingEvents = async () => {
   }
 
   console.log("Claimed Outbox event:", event.eventId);
+
+  let ownershipLost = false;
   const heartbeatTimer = setInterval(async () => {
     try {
       const renewed = await renewLease(event.eventId, leaseToken);
@@ -68,18 +78,31 @@ const publishPendingEvents = async () => {
       if (renewed) {
         console.log("Heartbeat renewed:", event.eventId);
       } else {
-        console.log("Lease renewal failed:", event.eventId);
-      }
-
-      if (!renewed) {
-        console.log("Lease renewal failed:", event.eventId);
+        ownershipLost = true;
+        console.log("Lease ownership lost:", event.eventId);
+        clearInterval(heartbeatTimer);
       }
     } catch (error) {
+      ownershipLost = true;
       console.error("Heartbeat error:", error.message);
+      clearInterval(heartbeatTimer);
     }
   }, 20 * 1000);
 
   try {
+    if (ownershipLost) {
+      console.log("Publishing cancelled: ownership lost", event.eventId);
+      return;
+    }
+
+    const hasOwnership = await hasLeaseOwnership(event.eventId, leaseToken);
+
+    if (!hasOwnership) {
+      ownershipLost = true;
+      console.log("Publishing cancelled: lease no longer owned", event.eventId);
+      return;
+    }
+
     await addAnalyticsJob(event.payload);
 
     const result = await OutboxEvent.updateOne(
