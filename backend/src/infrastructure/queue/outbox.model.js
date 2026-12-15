@@ -25,7 +25,7 @@ const outboxEventSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ["pending", "processing", "published"],
+      enum: ["pending", "processing", "published", "failed"],
       default: "pending",
     },
 

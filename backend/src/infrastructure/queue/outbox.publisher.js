@@ -3,6 +3,7 @@ import OutboxEvent from "./outbox.model.js";
 import { addAnalyticsJob } from "./analytics.producer.js";
 
 const LEASE_TIMEOUT = 60 * 1000;
+const MAX_ATTEMPTS = 5;
 
 const renewLease = async (eventId, leaseToken) => {
   const result = await OutboxEvent.updateOne(
@@ -55,6 +56,7 @@ const renewLeaseWithRetry = async (
     }
   }
 };
+
 const hasLeaseOwnership = async (eventId, leaseToken) => {
   return await OutboxEvent.exists({
     eventId,
@@ -66,8 +68,34 @@ const hasLeaseOwnership = async (eventId, leaseToken) => {
 const publishPendingEvents = async () => {
   const leaseToken = randomUUID();
 
+  await OutboxEvent.updateMany(
+    {
+      attempts: { $gte: MAX_ATTEMPTS },
+      $or: [
+        {
+          status: "pending",
+        },
+        {
+          status: "processing",
+          processingAt: {
+            $lt: new Date(Date.now() - LEASE_TIMEOUT),
+          },
+        },
+      ],
+    },
+    {
+      $set: {
+        status: "failed",
+        processingAt: null,
+        leaseToken: null,
+        lastError: "Maximum publishing attempts exhausted",
+      },
+    },
+  );
+
   const event = await OutboxEvent.findOneAndUpdate(
     {
+      attempts: { $lt: MAX_ATTEMPTS },
       $or: [
         {
           status: "pending",
@@ -194,6 +222,8 @@ const publishPendingEvents = async () => {
       console.log("Outbox Event Published:", event.eventId);
     }
   } catch (error) {
+    const maxAttemptsReached = event.attempts >= MAX_ATTEMPTS;
+
     await OutboxEvent.updateOne(
       {
         _id: event._id,
@@ -202,7 +232,7 @@ const publishPendingEvents = async () => {
       },
       {
         $set: {
-          status: "pending",
+          status: maxAttemptsReached ? "failed" : "pending",
           processingAt: null,
           leaseToken: null,
           lastError: error.message,
@@ -210,7 +240,13 @@ const publishPendingEvents = async () => {
       },
     );
 
-    console.log("Outbox Publishing Failed:", error.message);
+    console.log(
+      maxAttemptsReached
+        ? "Outbox Maximum Attempts Reached:"
+        : "Outbox Publishing Failed:",
+      event.eventId,
+      error.message,
+    );
   } finally {
     clearInterval(heartbeatTimer);
 
