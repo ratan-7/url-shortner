@@ -33,10 +33,42 @@ const validateOriginalUrl = (originalUrl) => {
   }
 };
 
-const createShortUrl = async ({ originalUrl, userId = null }) => {
+const validateCustomAlias = (alias) => {
+  if (typeof alias !== "string") {
+    throw new Error("Custom alias must be a string");
+  }
+
+  const normalizedAlias = alias.trim();
+
+  if (!/^[a-zA-Z0-9_-]{3,30}$/.test(normalizedAlias)) {
+    throw new Error(
+      "Custom alias must be 3-30 characters and contain only letters, numbers, hyphens and underscores",
+    );
+  }
+
+  const reservedAliases = ["api", "health"];
+
+  if (reservedAliases.includes(normalizedAlias.toLowerCase())) {
+    throw new Error("This custom alias is reserved");
+  }
+
+  return normalizedAlias;
+};
+
+const createShortUrl = async ({ originalUrl, userId = null, customAlias }) => {
   const validatedUrl = validateOriginalUrl(originalUrl);
 
   const ownerType = userId ? "user" : "guest";
+
+  let validatedAlias = null;
+
+  if (customAlias !== undefined) {
+    if (!userId) {
+      throw new Error("Custom aliases are only available for registered users");
+    }
+
+    validatedAlias = validateCustomAlias(customAlias);
+  }
 
   const expiresAt = userId
     ? null
@@ -52,7 +84,7 @@ const createShortUrl = async ({ originalUrl, userId = null }) => {
     ? hashToken(managementToken)
     : null;
   for (let attempt = 0; attempt < 5; attempt++) {
-    const shortCode = generateShortCode();
+    const shortCode = validatedAlias ?? generateShortCode();
 
     try {
       const url = await URL.create({
@@ -75,8 +107,16 @@ const createShortUrl = async ({ originalUrl, userId = null }) => {
         ...(managementToken && { managementToken }),
       };
     } catch (error) {
-      if (error.code === 11000 && attempt < 4) {
-        continue;
+      if (error.code === 11000) {
+        if (validatedAlias !== null) {
+          const conflictError = new Error("Custom alias already exists");
+          conflictError.statusCode = 409;
+          throw conflictError;
+        }
+
+        if (attempt < 4) {
+          continue;
+        }
       }
 
       throw error;

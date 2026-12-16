@@ -8,7 +8,7 @@ import {
 
 const createUrl = async (req, res) => {
   try {
-    const { originalUrl } = req.body;
+    const { originalUrl, customAlias } = req.body;
 
     if (!originalUrl) {
       return res.status(400).json({
@@ -27,6 +27,7 @@ const createUrl = async (req, res) => {
     const result = await createShortUrl({
       originalUrl,
       userId: req.user?.userId || null,
+      customAlias,
     });
 
     return res.status(201).json({
@@ -35,7 +36,7 @@ const createUrl = async (req, res) => {
       data: result,
     });
   } catch (error) {
-    return res.status(400).json({
+    return res.status(error.statusCode || 400).json({
       success: false,
       message: error.message || "Failed to shorten URL",
     });
