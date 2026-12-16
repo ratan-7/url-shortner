@@ -38,6 +38,10 @@ const createShortUrl = async ({ originalUrl, userId = null }) => {
 
   const ownerType = userId ? "user" : "guest";
 
+  const expiresAt = userId
+    ? null
+    : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+
   let managementToken = null;
 
   if (!userId) {
@@ -57,6 +61,7 @@ const createShortUrl = async ({ originalUrl, userId = null }) => {
         ownerType,
         userId,
         managementTokenHash,
+        expiresAt,
       });
 
       return {
