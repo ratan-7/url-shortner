@@ -164,6 +164,24 @@ const deleteUrl = async (urlId, userId) => {
   return deletedUrl;
 };
 
+const deleteGuestUrl = async (urlId, managementToken) => {
+  const managementTokenHash = hashToken(managementToken);
+
+  const deletedUrl = await URL.findOneAndDelete({
+    _id: urlId,
+    ownerType: "guest",
+    managementTokenHash,
+  });
+
+  if (!deletedUrl) {
+    throw new Error("URL not found");
+  }
+
+  await deleteCache(`url:${deletedUrl.shortCode}`);
+
+  return deletedUrl;
+};
+
 const updateUrlStatus = async (urlId, userId, isActive) => {
   const url = await URL.findOneAndUpdate(
     {
@@ -189,4 +207,11 @@ const updateUrlStatus = async (urlId, userId, isActive) => {
   return url;
 };
 
-export { createShortUrl, getMyUrls, getUrlById, deleteUrl, updateUrlStatus };
+export {
+  createShortUrl,
+  getMyUrls,
+  getUrlById,
+  deleteUrl,
+  updateUrlStatus,
+  deleteGuestUrl,
+};

@@ -4,6 +4,7 @@ import {
   getUrlById,
   deleteUrl,
   updateUrlStatus,
+  deleteGuestUrl,
 } from "./url.service.js";
 
 const createUrl = async (req, res) => {
@@ -100,6 +101,48 @@ const deleteUrlController = async (req, res) => {
   }
 };
 
+const deleteGuestUrlController = async (req, res) => {
+  try {
+    const { urlId } = req.params;
+    const managementToken = req.get("X-Management-Token");
+
+    if (!managementToken) {
+      return res.status(401).json({
+        success: false,
+        message: "Management token is required",
+      });
+    }
+
+    if (!/^[a-f0-9]{64}$/.test(managementToken)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid management token format",
+      });
+    }
+
+    if (!/^[a-fA-F0-9]{24}$/.test(urlId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid URL ID",
+      });
+    }
+
+    await deleteGuestUrl(urlId, managementToken);
+
+    return res.status(200).json({
+      success: true,
+      message: "URL deleted successfully",
+    });
+  } catch (error) {
+    const statusCode = error.message === "URL not found" ? 404 : 500;
+
+    return res.status(statusCode).json({
+      success: false,
+      message: statusCode === 404 ? "URL not found" : "Internal server error",
+    });
+  }
+};
+
 const updateUrlStatusController = async (req, res) => {
   try {
     const { urlId } = req.params;
@@ -134,4 +177,5 @@ export {
   getUrlDetails,
   deleteUrlController,
   updateUrlStatusController,
+  deleteGuestUrlController,
 };
