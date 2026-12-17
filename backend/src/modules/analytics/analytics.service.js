@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import mongoose from "mongoose";
 import URL from "../urls/url.model.js";
 import ClickEvent from "./clickEvent.model.js";
@@ -37,13 +38,35 @@ const recordClick = async ({ eventId, urlId, referer, userAgent }) => {
   }
 };
 
-const getUrlAnalytics = async (urlId) => {
-  const url = await URL.findById(urlId).select(
+const getUrlAnalytics = async (
+  urlId,
+  { userId = null, managementToken = null } = {},
+) => {
+  const filter = { _id: urlId };
+
+  if (userId) {
+    filter.ownerType = "user";
+    filter.userId = userId;
+  } else if (managementToken) {
+    filter.ownerType = "guest";
+    filter.managementTokenHash = crypto
+      .createHash("sha256")
+      .update(managementToken)
+      .digest("hex");
+  } else {
+    const error = new Error("Authentication required");
+    error.statusCode = 401;
+    throw error;
+  }
+
+  const url = await URL.findOne(filter).select(
     "originalUrl shortCode clickCount createdAt",
   );
 
   if (!url) {
-    throw new Error("URL not found");
+    const error = new Error("URL not found");
+    error.statusCode = 404;
+    throw error;
   }
 
   const sevenDaysAgo = new Date();
