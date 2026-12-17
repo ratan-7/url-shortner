@@ -7,6 +7,8 @@ import healthRoutes from "./modules/health/health.routes.js";
 
 const app = express();
 
+app.set("trust proxy", "loopback");
+
 app.use(express.json());
 app.use("/health", healthRoutes);
 app.use("/api/v1/auth", userRoutes);
