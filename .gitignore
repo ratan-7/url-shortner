@@ -3,3 +3,7 @@ backend/node_modules
 .env
 .env.*
 !.env.example
+
+
+# Local performance benchmark outputs
+performance-tests/*.txt
