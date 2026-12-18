@@ -44,6 +44,11 @@ const outboxEventSchema = new mongoose.Schema(
       default: 0,
     },
 
+    nextAttemptAt: {
+      type: Date,
+      default: null,
+    },
+
     lastError: {
       type: String,
       default: null,

@@ -4,6 +4,15 @@ import { addAnalyticsJob } from "./analytics.producer.js";
 
 const LEASE_TIMEOUT = 60 * 1000;
 const MAX_ATTEMPTS = 5;
+const BATCH_SIZE = 10;
+const POLL_INTERVAL = 5000;
+const BASE_RETRY_DELAY = 5000;
+
+const calculateNextAttemptAt = (attempts) => {
+  const delay = BASE_RETRY_DELAY * 2 ** (attempts - 1);
+
+  return new Date(Date.now() + delay);
+};
 
 const renewLease = async (eventId, leaseToken) => {
   const result = await OutboxEvent.updateOne(
@@ -65,9 +74,7 @@ const hasLeaseOwnership = async (eventId, leaseToken) => {
   });
 };
 
-const publishPendingEvents = async () => {
-  const leaseToken = randomUUID();
-
+const markExhaustedEvents = async () => {
   await OutboxEvent.updateMany(
     {
       attempts: { $gte: MAX_ATTEMPTS },
@@ -88,10 +95,15 @@ const publishPendingEvents = async () => {
         status: "failed",
         processingAt: null,
         leaseToken: null,
+        nextAttemptAt: null,
         lastError: "Maximum publishing attempts exhausted",
       },
     },
   );
+};
+
+const publishSingleEvent = async () => {
+  const leaseToken = randomUUID();
 
   const event = await OutboxEvent.findOneAndUpdate(
     {
@@ -99,6 +111,10 @@ const publishPendingEvents = async () => {
       $or: [
         {
           status: "pending",
+          $or: [
+            { nextAttemptAt: null },
+            { nextAttemptAt: { $lte: new Date() } },
+          ],
         },
         {
           status: "processing",
@@ -211,6 +227,7 @@ const publishPendingEvents = async () => {
           publishedAt: new Date(),
           processingAt: null,
           leaseToken: null,
+          nextAttemptAt: null,
           lastError: null,
         },
       },
@@ -235,6 +252,9 @@ const publishPendingEvents = async () => {
           status: maxAttemptsReached ? "failed" : "pending",
           processingAt: null,
           leaseToken: null,
+          nextAttemptAt: maxAttemptsReached
+            ? null
+            : calculateNextAttemptAt(event.attempts),
           lastError: error.message,
         },
       },
@@ -256,6 +276,20 @@ const publishPendingEvents = async () => {
   }
 };
 
+const publishPendingEvents = async () => {
+  await markExhaustedEvents();
+
+  const tasks = Array.from({ length: BATCH_SIZE }, () => publishSingleEvent());
+
+  const results = await Promise.allSettled(tasks);
+
+  for (const result of results) {
+    if (result.status === "rejected") {
+      console.error("Outbox batch task failed:", result.reason?.message);
+    }
+  }
+};
+
 let isPublishing = false;
 
 const startOutboxPublisher = () => {
@@ -271,7 +305,7 @@ const startOutboxPublisher = () => {
     } finally {
       isPublishing = false;
     }
-  }, 5000);
+  }, POLL_INTERVAL);
 
   return publisherTimer;
 };

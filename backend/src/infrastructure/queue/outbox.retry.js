@@ -13,6 +13,7 @@ const retryFailedEvent = async (eventId) => {
         lastError: null,
         leaseToken: null,
         processingAt: null,
+        nextAttemptAt: null,
       },
     },
   );
