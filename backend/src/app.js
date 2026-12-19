@@ -1,4 +1,5 @@
 import express from "express";
+import helmet from "helmet";
 import userRoutes from "./modules/users/user.routes.js";
 import urlRoutes from "./modules/urls/url.routes.js";
 import redirectRoutes from "./modules/redirects/redirect.routes.js";
@@ -8,6 +9,19 @@ import healthRoutes from "./modules/health/health.routes.js";
 const app = express();
 
 app.set("trust proxy", "loopback");
+
+const isDevelopment = app.get("env") === "development";
+
+app.use(
+  helmet({
+    strictTransportSecurity: !isDevelopment,
+    contentSecurityPolicy: {
+      directives: {
+        "upgrade-insecure-requests": isDevelopment ? null : [],
+      },
+    },
+  }),
+);
 
 app.use(express.json());
 app.use("/health", healthRoutes);
