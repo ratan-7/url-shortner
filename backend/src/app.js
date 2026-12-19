@@ -1,5 +1,7 @@
 import express from "express";
 import helmet from "helmet";
+import cors from "cors";
+import { env } from "./config/env.js ";
 import userRoutes from "./modules/users/user.routes.js";
 import urlRoutes from "./modules/urls/url.routes.js";
 import redirectRoutes from "./modules/redirects/redirect.routes.js";
@@ -20,6 +22,14 @@ app.use(
         "upgrade-insecure-requests": isDevelopment ? null : [],
       },
     },
+  }),
+);
+
+app.use(
+  cors({
+    origin: [env.FRONTEND_URL],
+    methods: ["GET", "POST", "PATCH", "DELETE"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Management-Token"],
   }),
 );
 
