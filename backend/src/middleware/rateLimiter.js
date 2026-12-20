@@ -1,57 +1,102 @@
 import { redisClient } from "../infrastructure/redis/connection.js";
 
-const rateLimiter = async (req, res, next) => {
-  try {
-    const ip = req.ip;
-    const now = Math.floor(Date.now() / 1000);
-    const windowId = Math.floor(now / 60);
+const createRateLimiter = ({
+  prefix,
+  limit,
+  windowSize,
+  failOpen = false,
+}) => {
+  return async (req, res, next) => {
+    try {
+      if (!redisClient.isReady) {
+        throw new Error("Redis unavailable");
+      }
 
-    const currentKey = `rate-limit:${ip}:window:${windowId}`;
-    const previousKey = `rate-limit:${ip}:window:${windowId - 1}`;
+      const ip = req.ip;
+      const now = Math.floor(Date.now() / 1000);
+      const windowId = Math.floor(now / windowSize);
 
-    const elapsed = now % 60;
+      const currentKey =
+        `rate-limit:${prefix}:${ip}:window:${windowId}`;
 
-    const script = `
-      local current = tonumber(redis.call("GET", KEYS[1]) or 0)
-      local previous = tonumber(redis.call("GET", KEYS[2]) or 0)
+      const previousKey =
+        `rate-limit:${prefix}:${ip}:window:${windowId - 1}`;
 
-      local elapsed = tonumber(ARGV[1])
-      local windowSize = tonumber(ARGV[2])
-      local limit = tonumber(ARGV[3])
+      const elapsed = now % windowSize;
 
-      local previousWeight = (windowSize - elapsed) / windowSize
-      local estimated = (previous * previousWeight) + current
+      const script = `
+        local current = tonumber(redis.call("GET", KEYS[1]) or 0)
+        local previous = tonumber(redis.call("GET", KEYS[2]) or 0)
 
-      if estimated >= limit then
-        return {0, estimated}
-      end
+        local elapsed = tonumber(ARGV[1])
+        local windowSize = tonumber(ARGV[2])
+        local limit = tonumber(ARGV[3])
 
-      local newCount = redis.call("INCR", KEYS[1])
+        local previousWeight = (windowSize - elapsed) / windowSize
+        local estimated = (previous * previousWeight) + current
 
-      if newCount == 1 then
-        redis.call("EXPIRE", KEYS[1], windowSize * 2)
-      end
+        if estimated + 1 > limit then
+          return {0, estimated}
+        end
 
-      return {1, estimated + 1}
-    `;
+        local newCount = redis.call("INCR", KEYS[1])
 
-    const result = await redisClient.eval(script, {
-      keys: [currentKey, previousKey],
-      arguments: [String(elapsed), "60", "100"],
-    });
+        if newCount == 1 then
+          redis.call("EXPIRE", KEYS[1], windowSize * 2)
+        end
 
-    const [allowed] = result;
-    if (allowed === 0) {
-      return res.status(429).json({
-        status: false,
-        message: "Too many requests. Please try again later",
+        return {1, estimated + 1}
+      `;
+
+      const result = await redisClient.eval(script, {
+        keys: [currentKey, previousKey],
+        arguments: [
+          String(elapsed),
+          String(windowSize),
+          String(limit),
+        ],
       });
+
+      const [allowed] = result;
+
+      if (allowed === 0) {
+        return res.status(429).json({
+          success: false,
+          message: "Too many requests. Please try again later",
+        });
+      }
+    } catch (error) {
+      console.error("Rate limiter failed:", error.message);
+
+      if (!failOpen) {
+        return res.status(503).json({
+          success: false,
+          message: "Service temporarily unavailable",
+        });
+      }
     }
-    next();
-  } catch (error) {
-    console.error("Rate Limiter failed:", error.message);
-    next();
-  }
+
+    return next();
+  };
 };
 
-export { rateLimiter };
+const rateLimiter = createRateLimiter({
+  prefix: "redirect",
+  limit: 100,
+  windowSize: 60,
+  failOpen: true,
+});
+
+const loginLimiter = createRateLimiter({
+  prefix: "login",
+  limit: 10,
+  windowSize: 60,
+});
+
+const registerLimiter = createRateLimiter({
+  prefix: "register",
+  limit: 5,
+  windowSize: 900,
+});
+
+export { rateLimiter, loginLimiter, registerLimiter };
