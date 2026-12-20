@@ -33,7 +33,8 @@ app.use(
   }),
 );
 
-app.use(express.json());
+app.use(express.json({ limit: "10kb" }));
+
 app.use("/health", healthRoutes);
 app.use("/api/v1/auth", userRoutes);
 app.use("/api/v1/urls", urlRoutes);
@@ -45,6 +46,28 @@ app.get("/", (req, res) => {
     success: true,
     message: "URL Shortener API is running",
   });
+});
+
+app.use((err, req, res, next) => {
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  if (err.type === "entity.too.large") {
+    return res.status(413).json({
+      success: false,
+      message: "Request body exceeds the 10 KB limit",
+    });
+  }
+
+  if (err.type === "entity.parse.failed") {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid JSON format",
+    });
+  }
+
+  next(err);
 });
 
 export default app;
