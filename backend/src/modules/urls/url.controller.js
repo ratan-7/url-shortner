@@ -9,7 +9,7 @@ import {
 
 const createUrl = async (req, res) => {
   try {
-    const { originalUrl, customAlias } = req.body;
+    const { originalUrl, customAlias } = req.body ?? {};
 
     if (!originalUrl) {
       return res.status(400).json({
@@ -146,7 +146,7 @@ const deleteGuestUrlController = async (req, res) => {
 const updateUrlStatusController = async (req, res) => {
   try {
     const { urlId } = req.params;
-    const { isActive } = req.body;
+    const { isActive } = req.body ?? {};
     const userId = req.user.userId;
 
     if (typeof isActive !== "boolean") {
