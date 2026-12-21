@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import api from "../services/api";
+import AuthContext from "../context/AuthContext";
 
 function Home() {
   const [originalUrl, setOriginalUrl] = useState("");
@@ -7,6 +8,8 @@ function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [copyMessage, setCopyMessage] = useState("");
+  const [customAlias, setCustomAlias] = useState("");
+  const { user } = useContext(AuthContext);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -22,14 +25,19 @@ function Home() {
     setResult(null);
 
     try {
-      const response = await api.post("/urls", {
+      const payload = {
         originalUrl: originalUrl.trim(),
-      });
+      };
+
+      if (user && customAlias.trim()) {
+        payload.customAlias = customAlias.trim();
+      }
+
+      const response = await api.post("/urls", payload);
 
       setResult(response.data.data);
       setOriginalUrl("");
-    } catch (error) {
-      setError(error.response?.data?.message || "Something went wrong");
+      setCustomAlias("");
     } finally {
       setLoading(false);
     }
@@ -61,6 +69,23 @@ function Home() {
           className="rounded-lg border border-slate-300 p-3"
           required
         />
+
+        {user && (
+          <div>
+            <input
+              type="text"
+              placeholder="Custom alias (optional)"
+              value={customAlias}
+              onChange={(e) => setCustomAlias(e.target.value)}
+              maxLength={30}
+              className="w-full rounded-lg border border-slate-300 p-3"
+            />
+
+            <p className="mt-1 text-sm text-slate-500">
+              3-30 characters. Letters, numbers, hyphens and underscores only.
+            </p>
+          </div>
+        )}
 
         <button
           type="submit"
