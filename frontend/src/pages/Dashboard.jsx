@@ -8,6 +8,7 @@ function Dashboard() {
   const [error, setError] = useState("");
   const [copiedId, setCopiedId] = useState(null);
   const [updatingId, setUpdatingId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
 
   useEffect(() => {
     const fetchUrls = async () => {
@@ -60,6 +61,26 @@ function Dashboard() {
       alert(error.response?.data?.message || "Failed to update status");
     } finally {
       setUpdatingId(null);
+    }
+  };
+
+  const handleDelete = async (url) => {
+    const confirmed = window.confirm(
+      `Are you sure you want to delete ${url.shortCode}?`,
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setDeletingId(url._id);
+
+      await api.delete(`/urls/${url._id}`);
+
+      setUrls((prevUrls) => prevUrls.filter((item) => item._id !== url._id));
+    } catch (error) {
+      alert(error.response?.data?.message || "Failed to delete URL");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -131,7 +152,7 @@ function Dashboard() {
                 <button
                   type="button"
                   onClick={() => handleStatusChange(url)}
-                  disabled={updatingId !== null}
+                  disabled={updatingId !== null || deletingId !== null}
                   className={`rounded-lg px-4 py-2 text-sm text-white disabled:opacity-50 ${
                     url.isActive
                       ? "bg-orange-500 hover:bg-orange-600"
@@ -144,6 +165,22 @@ function Dashboard() {
                       ? "Deactivate"
                       : "Activate"}
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleDelete(url)}
+                  disabled={deletingId !== null || updatingId !== null}
+                  className="rounded-lg bg-red-500 px-4 py-2 text-sm text-white hover:bg-red-600 disabled:opacity-50"
+                >
+                  {deletingId === url._id ? "Deleting..." : "Delete"}
+                </button>
+
+                <Link
+                  to={`/analytics/${url._id}`}
+                  className="rounded-lg bg-purple-600 px-4 py-2 text-sm text-white hover:bg-purple-700"
+                >
+                  Analytics
+                </Link>
               </div>
 
               <p className="mt-2 break-all text-slate-600">{url.originalUrl}</p>
