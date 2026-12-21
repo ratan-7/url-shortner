@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import URL from "./url.model.js";
 import { env } from "../../config/env.js";
 import { deleteCache } from "../../infrastructure/redis/cache.service.js";
+import AppError from "../../utils/AppError.js";
 
 const generateShortCode = () => {
   return crypto.randomBytes(5).toString("base64url").slice(0, 7);
@@ -16,40 +17,39 @@ const hashToken = (token) => {
 };
 
 const validateOriginalUrl = (originalUrl) => {
+  let parsedUrl;
+
   try {
-    const parsedUrl = new globalThis.URL(originalUrl);
-
-    if (!["http:", "https:"].includes(parsedUrl.protocol)) {
-      throw new Error("Only HTTP and HTTPS URLs are allowed");
-    }
-
-    return parsedUrl.toString();
-  } catch (error) {
-    if (error.message === "Only HTTP and HTTPS URLs are allowed") {
-      throw error;
-    }
-
-    throw new Error("Invalid URL");
+    parsedUrl = new globalThis.URL(originalUrl);
+  } catch {
+    throw new AppError("Invalid URL", 400);
   }
+
+  if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+    throw new AppError("Only HTTP and HTTPS URLs are allowed", 400);
+  }
+
+  return parsedUrl.toString();
 };
 
 const validateCustomAlias = (alias) => {
   if (typeof alias !== "string") {
-    throw new Error("Custom alias must be a string");
+    throw new AppError("Custom alias must be a string", 400);
   }
 
   const normalizedAlias = alias.trim();
 
   if (!/^[a-zA-Z0-9_-]{3,30}$/.test(normalizedAlias)) {
-    throw new Error(
+    throw new AppError(
       "Custom alias must be 3-30 characters and contain only letters, numbers, hyphens and underscores",
+      400,
     );
   }
 
   const reservedAliases = ["api", "health"];
 
   if (reservedAliases.includes(normalizedAlias.toLowerCase())) {
-    throw new Error("This custom alias is reserved");
+    throw new AppError("This custom alias is reserved", 400);
   }
 
   return normalizedAlias;
@@ -64,7 +64,10 @@ const createShortUrl = async ({ originalUrl, userId = null, customAlias }) => {
 
   if (customAlias !== undefined) {
     if (!userId) {
-      throw new Error("Custom aliases are only available for registered users");
+      throw new AppError(
+        "Custom aliases are only available for registered users",
+        400,
+      );
     }
 
     validatedAlias = validateCustomAlias(customAlias);
@@ -109,9 +112,7 @@ const createShortUrl = async ({ originalUrl, userId = null, customAlias }) => {
     } catch (error) {
       if (error.code === 11000) {
         if (validatedAlias !== null) {
-          const conflictError = new Error("Custom alias already exists");
-          conflictError.statusCode = 409;
-          throw conflictError;
+          throw new AppError("Custom alias already exists", 409);
         }
 
         if (attempt < 4) {
@@ -143,7 +144,7 @@ const getUrlById = async (urlId, userId) => {
   });
 
   if (!url) {
-    throw new Error("URL not found");
+    throw new AppError("URL not found", 404);
   }
 
   return url;
@@ -157,10 +158,11 @@ const deleteUrl = async (urlId, userId) => {
   });
 
   if (!deletedUrl) {
-    throw new Error("URL not found");
+    throw new AppError("URL not found", 404);
   }
 
   await deleteCache(`url:${deletedUrl.shortCode}`);
+
   return deletedUrl;
 };
 
@@ -174,7 +176,7 @@ const deleteGuestUrl = async (urlId, managementToken) => {
   });
 
   if (!deletedUrl) {
-    throw new Error("URL not found");
+    throw new AppError("URL not found", 404);
   }
 
   await deleteCache(`url:${deletedUrl.shortCode}`);
@@ -199,14 +201,13 @@ const updateUrlStatus = async (urlId, userId, isActive) => {
   );
 
   if (!url) {
-    throw new Error("URL not found");
+    throw new AppError("URL not found", 404);
   }
 
   await deleteCache(`url:${url.shortCode}`);
 
   return url;
 };
-
 export {
   createShortUrl,
   getMyUrls,

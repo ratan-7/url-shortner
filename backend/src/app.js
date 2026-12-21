@@ -1,7 +1,8 @@
 import express from "express";
 import helmet from "helmet";
 import cors from "cors";
-import { env } from "./config/env.js ";
+import { env } from "./config/env.js";
+import errorHandler from "./middleware/errorHandler.js";
 import userRoutes from "./modules/users/user.routes.js";
 import urlRoutes from "./modules/urls/url.routes.js";
 import redirectRoutes from "./modules/redirects/redirect.routes.js";
@@ -48,26 +49,6 @@ app.get("/", (req, res) => {
   });
 });
 
-app.use((err, req, res, next) => {
-  if (res.headersSent) {
-    return next(err);
-  }
-
-  if (err.type === "entity.too.large") {
-    return res.status(413).json({
-      success: false,
-      message: "Request body exceeds the 10 KB limit",
-    });
-  }
-
-  if (err.type === "entity.parse.failed") {
-    return res.status(400).json({
-      success: false,
-      message: "Invalid JSON format",
-    });
-  }
-
-  next(err);
-});
+app.use(errorHandler);
 
 export default app;
