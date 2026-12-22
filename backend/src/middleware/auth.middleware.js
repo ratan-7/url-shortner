@@ -4,14 +4,16 @@ const protect = (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
 
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    const token =
+      req.cookies?.token ||
+      (authHeader?.startsWith("Bearer ") ? authHeader.split(" ")[1] : null);
+
+    if (!token) {
       return res.status(401).json({
         success: false,
         message: "Authentication required",
       });
     }
-
-    const token = authHeader.split(" ")[1];
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
     req.user = {
@@ -30,27 +32,29 @@ const protect = (req, res, next) => {
 const optionalAuth = (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
+    const cookieToken = req.cookies?.token;
 
-    if (!authHeader) {
+    if (!cookieToken && !authHeader) {
       req.user = null;
       return next();
     }
 
-    if (!authHeader.startsWith("Bearer ")) {
+    if (!cookieToken && !authHeader.startsWith("Bearer ")) {
       return res.status(401).json({
         success: false,
         message: "Invalid authorization format",
       });
     }
 
-    const token = authHeader.split(" ")[1];
+    const token = cookieToken || authHeader.split(" ")[1];
+
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
     req.user = {
       userId: decoded.userId,
     };
 
-    next();
+    return next();
   } catch (error) {
     return res.status(401).json({
       success: false,
@@ -58,5 +62,4 @@ const optionalAuth = (req, res, next) => {
     });
   }
 };
-
 export { protect, optionalAuth };

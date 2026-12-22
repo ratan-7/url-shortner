@@ -1,4 +1,3 @@
-
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import User from "./user.model.js";
@@ -40,20 +39,15 @@ const loginUser = async ({ email, password }) => {
     throw new Error("Invalid email or password");
   }
 
-  const isPasswordValid = await bcrypt.compare(
-    password,
-    user.password
-  );
+  const isPasswordValid = await bcrypt.compare(password, user.password);
 
   if (!isPasswordValid) {
     throw new Error("Invalid email or password");
   }
 
-  const token = jwt.sign(
-    { userId: user._id },
-    process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
-  );
+  const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, {
+    expiresIn: process.env.JWT_EXPIRES_IN || "7d",
+  });
 
   return {
     user: {
@@ -65,4 +59,18 @@ const loginUser = async ({ email, password }) => {
   };
 };
 
-export { registerUser, loginUser };
+const getCurrentUser = async (userId) => {
+  const user = await User.findById(userId).select("name email");
+
+  if (!user) {
+    return null;
+  }
+
+  return {
+    id: user._id,
+    name: user.name,
+    email: user.email,
+  };
+};
+
+export { registerUser, loginUser, getCurrentUser };

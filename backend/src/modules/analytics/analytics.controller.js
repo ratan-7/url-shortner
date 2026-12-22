@@ -3,8 +3,8 @@ import { getUrlAnalytics } from "./analytics.service.js";
 const getAnalytics = async (req, res) => {
   try {
     const { urlId } = req.params;
-    const userId = req.user?.userId || null;
     const managementToken = req.get("X-Management-Token");
+    const userId = managementToken ? null : req.user?.userId || null;
 
     if (!userId && !managementToken) {
       return res.status(401).json({

@@ -1,5 +1,5 @@
-import { registerUser, loginUser } from "./user.service.js";
-
+import { registerUser, loginUser, getCurrentUser } from "./user.service.js";
+import { env } from "../../config/env.js";
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const register = async (req, res) => {
@@ -105,10 +105,20 @@ const login = async (req, res) => {
 
     const result = await loginUser({ email, password });
 
+    res.cookie("token", result.token, {
+      httpOnly: true,
+      secure: env.NODE_ENV === "production",
+      sameSite: "lax",
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+      path: "/api/v1",
+    });
+
     return res.status(200).json({
       success: true,
       message: "Login successful",
-      data: result,
+      data: {
+        user: result.user,
+      },
     });
   } catch (error) {
     const statusCode =
@@ -121,4 +131,34 @@ const login = async (req, res) => {
   }
 };
 
-export { register, login };
+const getMe = async (req, res) => {
+  const user = await getCurrentUser(req.user.userId);
+
+  if (!user) {
+    return res.status(401).json({
+      success: false,
+      message: "User no longer exists",
+    });
+  }
+
+  return res.status(200).json({
+    success: true,
+    data: { user },
+  });
+};
+
+const logout = (req, res) => {
+  res.clearCookie("token", {
+    httpOnly: true,
+    secure: env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/api/v1",
+  });
+
+  return res.status(200).json({
+    success: true,
+    message: "Logout successful",
+  });
+};
+
+export { register, login, getMe, logout };
