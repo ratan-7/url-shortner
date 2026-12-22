@@ -1,6 +1,12 @@
 import { useContext, useState } from "react";
 import api from "../services/api";
 import AuthContext from "../context/AuthContext";
+import {
+  getGuestUrls,
+  saveGuestUrl,
+  removeGuestUrl,
+} from "../utils/guestStorage";
+import { Link } from "react-router-dom";
 
 function Home() {
   const [originalUrl, setOriginalUrl] = useState("");
@@ -9,6 +15,9 @@ function Home() {
   const [error, setError] = useState("");
   const [copyMessage, setCopyMessage] = useState("");
   const [customAlias, setCustomAlias] = useState("");
+  const [guestUrls, setGuestUrls] = useState(getGuestUrls);
+  const [deletingId, setDeletingId] = useState(null);
+
   const { user } = useContext(AuthContext);
 
   const handleSubmit = async (e) => {
@@ -35,9 +44,19 @@ function Home() {
 
       const response = await api.post("/urls", payload);
 
-      setResult(response.data.data);
+      const createdUrl = response.data.data;
+
+      setResult(createdUrl);
       setOriginalUrl("");
       setCustomAlias("");
+
+      if (createdUrl.ownerType === "guest") {
+        try {
+          setGuestUrls(saveGuestUrl(createdUrl));
+        } catch {
+          setError("URL created, but could not save it in this browser.");
+        }
+      }
     } finally {
       setLoading(false);
     }
@@ -49,6 +68,32 @@ function Home() {
       setCopyMessage("Copied!");
     } catch {
       setCopyMessage("Copy failed");
+    }
+  };
+
+  const handleGuestDelete = async (url) => {
+    const confirmed = window.confirm(
+      `Are you sure you want to delete ${url.shortCode}?`,
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setDeletingId(url.id);
+
+      await api.delete(`/urls/guest/${url.id}`, {
+        headers: {
+          "X-Management-Token": url.managementToken,
+        },
+      });
+
+      setGuestUrls(removeGuestUrl(url.id));
+
+      setResult((current) => (current?.id === url.id ? null : current));
+    } catch (error) {
+      alert(error.response?.data?.message || "Failed to delete URL");
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -133,6 +178,52 @@ function Home() {
             </p>
           )}
         </div>
+      )}
+
+      {!user && guestUrls.length > 0 && (
+        <section className="mt-10">
+          <h2 className="mb-4 text-2xl font-semibold">My Guest URLs</h2>
+
+          <div className="space-y-4">
+            {guestUrls.map((url) => (
+              <div
+                key={url.id}
+                className="rounded-lg border border-slate-200 p-4"
+              >
+                <a
+                  href={url.shortUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="break-all font-medium text-blue-600"
+                >
+                  {url.shortUrl}
+                </a>
+
+                <p className="mt-2 break-all text-sm text-slate-600">
+                  {url.originalUrl}
+                </p>
+
+                <p className="mt-2 text-sm text-slate-500">
+                  Expires on: {new Date(url.expiresAt).toLocaleString("en-IN")}
+                </p>
+                <Link
+                  to={`/analytics/${url.id}`}
+                  className="mt-3 inline-block rounded-lg bg-purple-600 px-4 py-2 text-sm text-white"
+                >
+                  Analytics
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => handleGuestDelete(url)}
+                  disabled={deletingId !== null}
+                  className="ml-3 rounded-lg bg-red-500 px-4 py-2 text-sm text-white disabled:opacity-50"
+                >
+                  {deletingId === url.id ? "Deleting..." : "Delete"}
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
     </main>
   );

@@ -10,9 +10,11 @@ import {
   Tooltip,
   ResponsiveContainer,
 } from "recharts";
+import { getGuestUrls } from "../utils/guestStorage";
 
 function Analytics() {
   const { urlId } = useParams();
+  const isGuest = getGuestUrls().some((url) => url.id === urlId);
 
   const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -26,8 +28,16 @@ function Analytics() {
       setError("");
 
       try {
+        const guestUrl = getGuestUrls().find((url) => url.id === urlId);
+
         const response = await api.get(`/analytics/${urlId}`, {
           signal: controller.signal,
+          headers: guestUrl
+            ? {
+                "X-Management-Token": guestUrl.managementToken,
+                Authorization: null,
+              }
+            : {},
         });
 
         setAnalytics(response.data.data);
@@ -59,8 +69,8 @@ function Analytics() {
 
   return (
     <main className="mx-auto max-w-6xl px-5 py-10">
-      <Link to="/dashboard" className="text-blue-600">
-        ← Back to Dashboard
+      <Link to={isGuest ? "/" : "/dashboard"} className="text-blue-600">
+        {isGuest ? "← Back to Home" : "← Back to Dashboard"}
       </Link>
 
       <h1 className="mt-5 text-3xl font-bold">URL Analytics</h1>
