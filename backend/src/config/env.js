@@ -11,4 +11,5 @@ export const env = {
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN,
   REDIS_URL: process.env.REDIS_URL,
   FRONTEND_URL: process.env.FRONTEND_URL,
+  GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
 };

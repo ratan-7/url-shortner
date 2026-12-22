@@ -1,6 +1,22 @@
-import { registerUser, loginUser, getCurrentUser } from "./user.service.js";
+import {
+  registerUser,
+  loginUser,
+  getCurrentUser,
+  googleLoginUser,
+} from "./user.service.js";
 import { env } from "../../config/env.js";
+
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const setAuthCookie = (res, token) => {
+  res.cookie("token", token, {
+    httpOnly: true,
+    secure: env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+    path: "/api/v1",
+  });
+};
 
 const register = async (req, res) => {
   try {
@@ -105,13 +121,7 @@ const login = async (req, res) => {
 
     const result = await loginUser({ email, password });
 
-    res.cookie("token", result.token, {
-      httpOnly: true,
-      secure: env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-      path: "/api/v1",
-    });
+    setAuthCookie(res, result.token);
 
     return res.status(200).json({
       success: true,
@@ -129,6 +139,22 @@ const login = async (req, res) => {
       message: statusCode === 500 ? "Internal server error" : error.message,
     });
   }
+};
+
+const googleLogin = async (req, res) => {
+  const { credential } = req.body ?? {};
+
+  const result = await googleLoginUser(credential);
+
+  setAuthCookie(res, result.token);
+
+  return res.status(200).json({
+    success: true,
+    message: "Google login successful",
+    data: {
+      user: result.user,
+    },
+  });
 };
 
 const getMe = async (req, res) => {
@@ -161,4 +187,4 @@ const logout = (req, res) => {
   });
 };
 
-export { register, login, getMe, logout };
+export { register, login, getMe, logout, googleLogin };
