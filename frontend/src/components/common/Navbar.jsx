@@ -7,14 +7,18 @@ function Navbar() {
   const { user, logout } = useContext(AuthContext);
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    logout();
-    navigate("/login", { replace: true });
+  const handleLogout = async () => {
+    try {
+      await logout();
+      navigate("/login", { replace: true });
+    } catch (error) {
+      alert(error.response?.data?.message || "Logout failed");
+    }
   };
+
   return (
     <header className="sticky top-0 z-50 border-b border-slate-200 bg-white">
       <nav className="mx-auto flex h-20 max-w-7xl items-center justify-between px-6">
-        {/* Logo */}
         <Link to="/" className="flex items-center gap-2">
           <div className="rounded-xl bg-blue-600 p-2">
             <Link2 size={24} className="text-white" />
@@ -25,7 +29,6 @@ function Navbar() {
           </span>
         </Link>
 
-        {/* Navigation */}
         <div className="hidden items-center gap-8 md:flex">
           <Link
             to="/"
@@ -49,7 +52,6 @@ function Navbar() {
           </a>
         </div>
 
-        {/* Authentication */}
         <div className="hidden items-center gap-6 md:flex">
           {user ? (
             <>

@@ -24,9 +24,9 @@ function Login() {
         password,
       });
 
-      const { user, token } = response.data.data;
+      const { user } = response.data.data;
 
-      login(user, token);
+      login(user);
 
       navigate("/dashboard", { replace: true });
     } catch (error) {
