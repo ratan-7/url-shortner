@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../services/api";
+import GoogleAuthButton from "../components/auth/GoogleAuthButton";
 
 function Register() {
   const [name, setName] = useState("");
@@ -80,6 +81,14 @@ function Register() {
           {loading ? "Creating account..." : "Register"}
         </button>
       </form>
+
+      <div className="my-6 flex items-center gap-4">
+        <div className="h-px flex-1 bg-slate-200" />
+        <span className="text-sm text-slate-500">OR</span>
+        <div className="h-px flex-1 bg-slate-200" />
+      </div>
+
+      <GoogleAuthButton />
 
       <p className="mt-4 text-sm">
         Already have an account?{" "}

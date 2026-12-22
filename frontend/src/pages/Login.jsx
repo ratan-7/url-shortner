@@ -2,6 +2,7 @@ import { useContext, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import AuthContext from "../context/AuthContext";
 import api from "../services/api";
+import GoogleAuthButton from "../components/auth/GoogleAuthButton";
 
 function Login() {
   const [email, setEmail] = useState("");
@@ -71,6 +72,14 @@ function Login() {
           {loading ? "Logging in..." : "Login"}
         </button>
       </form>
+
+      <div className="my-6 flex items-center gap-4">
+        <div className="h-px flex-1 bg-slate-200" />
+        <span className="text-sm text-slate-500">OR</span>
+        <div className="h-px flex-1 bg-slate-200" />
+      </div>
+
+      <GoogleAuthButton />
 
       <p className="mt-4 text-sm">
         Don't have an account?{" "}
