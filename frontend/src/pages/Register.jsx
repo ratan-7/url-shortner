@@ -1,7 +1,14 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import {
+  Eye,
+  EyeOff,
+  ArrowRight,
+  LoaderCircle,
+  CircleAlert,
+} from "lucide-react";
 import api from "../services/api";
-import GoogleAuthButton from "../components/auth/GoogleAuthButton";
+import AuthLayout from "../components/auth/AuthLayout";
 
 function Register() {
   const [name, setName] = useState("");
@@ -9,6 +16,7 @@ function Register() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
   const navigate = useNavigate();
 
@@ -34,69 +42,125 @@ function Register() {
   };
 
   return (
-    <main className="mx-auto max-w-md px-5 py-16">
-      <h1 className="mb-6 text-3xl font-bold">Create Account</h1>
+    <AuthLayout
+      title="Create your account"
+      description="Start creating and managing your short links."
+      footerText="Already have an account?"
+      linkText="Sign in"
+      linkTo="/login"
+    >
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <div>
+          <label
+            htmlFor="name"
+            className="mb-2 block text-sm font-semibold text-primary"
+          >
+            Full name
+          </label>
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <input
-          type="text"
-          placeholder="Full Name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          autoComplete="name"
-          minLength={2}
-          maxLength={50}
-          required
-          className="rounded-lg border p-3"
-        />
+          <input
+            id="name"
+            type="text"
+            placeholder="Enter your full name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            autoComplete="name"
+            minLength={2}
+            maxLength={50}
+            required
+            className="h-12 w-full rounded-lg border border-border bg-surface px-4 text-sm text-primary outline-none transition-colors placeholder:text-secondary/70 hover:border-secondary/50 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10"
+          />
+        </div>
 
-        <input
-          type="email"
-          placeholder="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          autoComplete="email"
-          required
-          className="rounded-lg border p-3"
-        />
+        <div>
+          <label
+            htmlFor="email"
+            className="mb-2 block text-sm font-semibold text-primary"
+          >
+            Email address
+          </label>
 
-        <input
-          type="password"
-          placeholder="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          autoComplete="new-password"
-          minLength={8}
-          required
-          className="rounded-lg border p-3"
-        />
+          <input
+            id="email"
+            type="email"
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="email"
+            required
+            className="h-12 w-full rounded-lg border border-border bg-surface px-4 text-sm text-primary outline-none transition-colors placeholder:text-secondary/70 hover:border-secondary/50 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10"
+          />
+        </div>
 
-        {error && <p className="text-sm text-red-500">{error}</p>}
+        <div>
+          <label
+            htmlFor="password"
+            className="mb-2 block text-sm font-semibold text-primary"
+          >
+            Password
+          </label>
+
+          <div className="relative">
+            <input
+              id="password"
+              type={showPassword ? "text" : "password"}
+              placeholder="Create a password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
+              minLength={8}
+              required
+              aria-describedby="password-hint"
+              className="h-12 w-full rounded-lg border border-border bg-surface pl-4 pr-12 text-sm text-primary outline-none transition-colors placeholder:text-secondary/70 hover:border-secondary/50 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10"
+            />
+
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-md text-secondary transition hover:text-primary"
+            >
+              {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
+
+          <p id="password-hint" className="mt-2 text-xs text-secondary">
+            Must be at least 8 characters.
+          </p>
+        </div>
+
+        {error && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/5 px-4 py-3 text-sm text-red-600 dark:text-red-400"
+          >
+            <CircleAlert size={17} className="mt-0.5 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
 
         <button
           type="submit"
           disabled={loading}
-          className="rounded-lg bg-blue-600 p-3 text-white disabled:opacity-50"
+          className="group flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-background transition-all duration-200 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {loading ? "Creating account..." : "Register"}
+          {loading ? (
+            <>
+              <LoaderCircle size={18} className="animate-spin" />
+              Creating account...
+            </>
+          ) : (
+            <>
+              Create account
+              <ArrowRight
+                size={17}
+                className="transition-transform duration-200 group-hover:translate-x-1"
+              />
+            </>
+          )}
         </button>
       </form>
-
-      <div className="my-6 flex items-center gap-4">
-        <div className="h-px flex-1 bg-slate-200" />
-        <span className="text-sm text-slate-500">OR</span>
-        <div className="h-px flex-1 bg-slate-200" />
-      </div>
-
-      <GoogleAuthButton />
-
-      <p className="mt-4 text-sm">
-        Already have an account?{" "}
-        <Link to="/login" className="text-blue-600">
-          Login
-        </Link>
-      </p>
-    </main>
+    </AuthLayout>
   );
 }
 
