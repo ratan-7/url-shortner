@@ -18,6 +18,11 @@ import api from "../services/api";
 import AuthContext from "../context/AuthContext";
 import InteractiveGrid from "../components/common/InteractiveGrid";
 import HeroIllustrations from "../components/common/HeroIllustrations";
+import HowItWorks from "../components/home/HowItWorks";
+import Features from "../components/home/Features";
+import DashboardPreview from "../components/home/DashboardPreview";
+import FinalCTA from "../components/home/FinalCTA";
+import Footer from "../components/common/Footer";
 
 import {
   getGuestUrls,
@@ -118,7 +123,10 @@ function Home() {
 
   return (
     <main>
-      <section className="relative isolate flex min-h-[calc(100svh-80px)] items-center justify-center overflow-hidden px-5 py-20">
+      <section
+        id="hero"
+        className="relative isolate flex min-h-[calc(100svh-80px)] scroll-mt-24 items-center justify-center overflow-hidden px-5 py-20"
+      >
         <InteractiveGrid />
         <HeroIllustrations />
         <div className="pointer-events-none absolute left-1/2 top-1/2 h-[450px] w-[450px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-blue-500/10 blur-[120px]" />
@@ -155,6 +163,7 @@ function Home() {
                 <Link2 size={21} className="shrink-0 text-secondary" />
 
                 <input
+                  id="shorten-input"
                   type="url"
                   placeholder="Paste a long URL here"
                   aria-label="Original URL"
@@ -397,6 +406,12 @@ function Home() {
           </div>
         </section>
       )}
+
+      <HowItWorks />
+      <Features />
+      <DashboardPreview />
+      <FinalCTA />
+      <Footer />
     </main>
   );
 }
