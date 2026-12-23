@@ -31,7 +31,7 @@ function AuthProvider({ children }) {
 
     const restoreSession = async () => {
       try {
-        const response = await api.get("/auth/me", {
+        const response = await api.get("/auth/session", {
           signal: controller.signal,
         });
 

@@ -173,6 +173,21 @@ const getMe = async (req, res) => {
   });
 };
 
+const getSession = async (req, res) => {
+  res.set("Cache-Control", "no-store");
+
+  if (!req.user) {
+    return res.status(200).json({
+      success: true,
+      data: {
+        user: null,
+      },
+    });
+  }
+
+  return getMe(req, res);
+};
+
 const logout = (req, res) => {
   res.clearCookie("token", {
     httpOnly: true,
@@ -187,4 +202,4 @@ const logout = (req, res) => {
   });
 };
 
-export { register, login, getMe, logout, googleLogin };
+export { register, login, getMe, getSession, logout, googleLogin };
