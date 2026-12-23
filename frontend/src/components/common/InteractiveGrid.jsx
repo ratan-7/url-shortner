@@ -1,3 +1,4 @@
+import watchMotion from "./watchMotion";
 import { useEffect, useRef } from "react";
 
 function InteractiveGrid() {
@@ -32,10 +33,14 @@ function InteractiveGrid() {
 
     const container = canvas.parentElement;
 
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let visible = false;
+    let reduced = false;
+    let previousX;
+    let previousY;
 
     const draw = (now) => {
       frame = null;
+      if (!visible) return;
 
       const isDark = document.documentElement.classList.contains("dark");
 
@@ -69,17 +74,21 @@ function InteractiveGrid() {
         };
       });
 
-      const previous = [];
+      ctx.lineWidth = 1;
 
       for (let row = -spacing; row <= height + spacing; row += spacing) {
-        let lastPoint = null;
+        let index = 0;
+        let leftX;
+        let leftY;
 
         for (let col = -spacing; col <= width + spacing; col += spacing) {
           const dx = col - pointer.x;
           const dy = row - pointer.y;
 
           const influence =
-            strength * Math.exp(-(dx * dx + dy * dy) / (radius * radius));
+            strength === 0
+              ? 0
+              : strength * Math.exp(-(dx * dx + dy * dy) / (radius * radius));
 
           let x = col - dx * influence * 0.24;
           let y = row - dy * influence * 0.24;
@@ -119,18 +128,16 @@ function InteractiveGrid() {
           const brightness = Math.min(1, influence + rippleGlow);
 
           ctx.strokeStyle = `rgba(${color}, ${0.08 + brightness * 0.48})`;
-          ctx.lineWidth = 1;
-
           ctx.beginPath();
 
-          if (lastPoint) {
+          if (index > 0) {
             ctx.moveTo(x, y);
-            ctx.lineTo(lastPoint.x, lastPoint.y);
+            ctx.lineTo(leftX, leftY);
           }
 
-          if (previous[col]) {
+          if (row > -spacing) {
             ctx.moveTo(x, y);
-            ctx.lineTo(previous[col].x, previous[col].y);
+            ctx.lineTo(previousX[index], previousY[index]);
           }
 
           ctx.stroke();
@@ -141,10 +148,9 @@ function InteractiveGrid() {
           ctx.arc(x, y, 0.85 + brightness * 1.7, 0, Math.PI * 2);
           ctx.fill();
 
-          const point = { x, y };
-
-          previous[col] = point;
-          lastPoint = point;
+          previousX[index] = leftX = x;
+          previousY[index] = leftY = y;
+          index += 1;
         }
       }
 
@@ -154,13 +160,19 @@ function InteractiveGrid() {
     };
 
     const requestDraw = () => {
-      if (frame === null) {
+      if (visible && frame === null) {
         frame = requestAnimationFrame(draw);
       }
     };
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      const columns = Math.floor(canvas.clientWidth / spacing) + 3;
+      if (previousX?.length !== columns) {
+        previousX = new Float64Array(columns);
+        previousY = new Float64Array(columns);
+      }
 
       width = canvas.clientWidth;
       height = canvas.clientHeight;
@@ -174,7 +186,7 @@ function InteractiveGrid() {
     };
 
     const updatePointer = (point) => {
-      if (reducedMotion.matches) return;
+      if (!visible || reduced) return;
 
       const rect = canvas.getBoundingClientRect();
 
@@ -190,6 +202,7 @@ function InteractiveGrid() {
     };
 
     const fadeOut = () => {
+      if (!visible || reduced || strength === 0) return;
       clearTimeout(fadeTimer);
 
       fadeTimer = setTimeout(() => {
@@ -201,7 +214,7 @@ function InteractiveGrid() {
     };
 
     const createRipple = (event) => {
-      if (reducedMotion.matches) return;
+      if (!visible || reduced) return;
 
       if (event.detail === 0) return;
 
@@ -249,17 +262,6 @@ function InteractiveGrid() {
       }
     };
 
-    const handleMotionChange = () => {
-      if (reducedMotion.matches) {
-        ripples = [];
-        strength = 0;
-        fadeStart = null;
-        clearTimeout(fadeTimer);
-      }
-
-      requestDraw();
-    };
-
     const observer = new MutationObserver(requestDraw);
 
     observer.observe(document.documentElement, {
@@ -289,7 +291,21 @@ function InteractiveGrid() {
     container.addEventListener("touchend", fadeOut);
     container.addEventListener("touchcancel", fadeOut);
 
-    reducedMotion.addEventListener("change", handleMotionChange);
+    const stopWatching = watchMotion(canvas, (inView, reduce) => {
+      visible = inView;
+      reduced = reduce;
+
+      if (!visible || reduced) {
+        clearTimeout(fadeTimer);
+        if (frame !== null) cancelAnimationFrame(frame);
+        frame = null;
+        strength = 0;
+        fadeStart = null;
+        ripples = [];
+      }
+
+      requestDraw();
+    });
 
     return () => {
       observer.disconnect();
@@ -311,7 +327,7 @@ function InteractiveGrid() {
       container.removeEventListener("touchend", fadeOut);
       container.removeEventListener("touchcancel", fadeOut);
 
-      reducedMotion.removeEventListener("change", handleMotionChange);
+      stopWatching();
     };
   }, []);
 

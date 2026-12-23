@@ -1,4 +1,6 @@
+import { useEffect, useRef } from "react";
 import { Globe, ChartNoAxesCombined, ArrowUpRight } from "lucide-react";
+import watchMotion from "./watchMotion";
 
 function YoutubeIcon() {
   return (
@@ -61,6 +63,7 @@ function ConnectionLines({ reverse = false }) {
 
   return (
     <svg
+      data-connection=""
       viewBox="0 0 400 500"
       preserveAspectRatio="none"
       className={`absolute inset-0 h-full w-full overflow-visible ${
@@ -108,8 +111,40 @@ function ConnectionLines({ reverse = false }) {
 }
 
 function HeroIllustrations() {
+  const rootRef = useRef(null);
+
+  useEffect(() => {
+    const root = rootRef.current;
+
+    const lines = root.querySelectorAll("svg[data-connection]");
+    const icons = root.querySelectorAll(".hero-float");
+    const dots = root.querySelectorAll(".hero-travel-dot");
+
+    return watchMotion(root, (visible, reduced) => {
+      const play = visible && !reduced;
+
+      for (const svg of lines) {
+        if (play) {
+          svg.unpauseAnimations();
+        } else {
+          svg.pauseAnimations();
+        }
+      }
+
+      for (const icon of icons) {
+        icon.style.animationPlayState = play ? "running" : "paused";
+      }
+
+      for (const dot of dots) {
+        dot.style.visibility = reduced ? "hidden" : "";
+        dot.style.animationPlayState = play ? "running" : "paused";
+      }
+    });
+  }, []);
+
   return (
     <div
+      ref={rootRef}
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 hidden select-none overflow-hidden xl:block"
     >
