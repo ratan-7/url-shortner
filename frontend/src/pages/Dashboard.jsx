@@ -1,6 +1,15 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { CircleAlert, RefreshCw } from "lucide-react";
 import api from "../services/api";
+
+import DashboardHeader from "../components/dashboard/DashboardHeader";
+import DashboardStats from "../components/dashboard/DashboardStats";
+import DashboardToolbar from "../components/dashboard/DashboardToolbar";
+import UrlList from "../components/dashboard/UrlList";
+import DeleteModal from "../components/dashboard/DeleteModal";
+import DashboardSkeleton from "../components/dashboard/DashboardSkeleton";
+import DashboardShortener from "../components/dashboard/DashboardShortener";
+import ClickDistribution from "../components/dashboard/ClickDistribution";
 
 function Dashboard() {
   const [urls, setUrls] = useState([]);
@@ -9,25 +18,55 @@ function Dashboard() {
   const [copiedId, setCopiedId] = useState(null);
   const [updatingId, setUpdatingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
+  const [selectedUrl, setSelectedUrl] = useState(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [actionError, setActionError] = useState("");
+
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [sort, setSort] = useState("newest");
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
+    const controller = new AbortController();
+
     const fetchUrls = async () => {
       try {
-        const response = await api.get("/urls/my-urls");
+        const response = await api.get("/urls/my-urls", {
+          signal: controller.signal,
+        });
 
-        setUrls(response.data.data);
+        if (!controller.signal.aborted) {
+          setUrls(response.data.data);
+        }
       } catch (error) {
-        setError(error.response?.data?.message || "Failed to fetch URLs");
+        if (!controller.signal.aborted) {
+          setError(error.response?.data?.message || "Failed to fetch URLs");
+        }
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       }
     };
 
     fetchUrls();
-  }, []);
+
+    return () => {
+      controller.abort();
+    };
+  }, [retryCount]);
+
+  const handleRetry = () => {
+    setError("");
+    setLoading(true);
+    setRetryCount((prev) => prev + 1);
+  };
 
   const handleCopy = async (url) => {
     try {
+      setActionError("");
+
       const shortUrl = `${import.meta.env.VITE_BASE_URL}/${url.shortCode}`;
 
       await navigator.clipboard.writeText(shortUrl);
@@ -38,13 +77,16 @@ function Dashboard() {
         setCopiedId((current) => (current === url._id ? null : current));
       }, 2000);
     } catch {
-      alert("Failed to copy URL");
+      setActionError("Failed to copy URL");
     }
   };
 
   const handleStatusChange = async (url) => {
+    if (updatingId || deletingId) return;
+
     try {
       setUpdatingId(url._id);
+      setActionError("");
 
       const response = await api.patch(`/urls/${url._id}/status`, {
         isActive: !url.isActive,
@@ -58,146 +100,182 @@ function Dashboard() {
         ),
       );
     } catch (error) {
-      alert(error.response?.data?.message || "Failed to update status");
+      setActionError(
+        error.response?.data?.message || "Failed to update status",
+      );
     } finally {
       setUpdatingId(null);
     }
   };
 
-  const handleDelete = async (url) => {
-    const confirmed = window.confirm(
-      `Are you sure you want to delete ${url.shortCode}?`,
-    );
+  const handleOpenDeleteModal = (url) => {
+    setDeleteError("");
+    setSelectedUrl(url);
+  };
 
-    if (!confirmed) return;
+  const handleCloseDeleteModal = () => {
+    if (deletingId) return;
+
+    setSelectedUrl(null);
+    setDeleteError("");
+  };
+
+  const handleDelete = async (url) => {
+    if (deletingId || updatingId) return;
 
     try {
       setDeletingId(url._id);
+      setDeleteError("");
 
       await api.delete(`/urls/${url._id}`);
 
       setUrls((prevUrls) => prevUrls.filter((item) => item._id !== url._id));
+
+      setSelectedUrl(null);
     } catch (error) {
-      alert(error.response?.data?.message || "Failed to delete URL");
+      setDeleteError(error.response?.data?.message || "Failed to delete URL");
     } finally {
       setDeletingId(null);
     }
   };
 
-  const totalClicks = urls.reduce((total, url) => total + url.clickCount, 0);
+  const handleResetFilters = () => {
+    setSearch("");
+    setFilter("all");
+    setSort("newest");
+  };
 
-  const activeUrls = urls.filter((url) => url.isActive).length;
+  const normalizedSearch = search.trim().toLowerCase();
+
+  const filteredUrls = urls.filter((url) => {
+    const matchesSearch =
+      url.originalUrl.toLowerCase().includes(normalizedSearch) ||
+      url.shortCode.toLowerCase().includes(normalizedSearch);
+
+    const matchesFilter =
+      filter === "all" ||
+      (filter === "active" && url.isActive) ||
+      (filter === "inactive" && !url.isActive);
+
+    return matchesSearch && matchesFilter;
+  });
+
+  const sortedUrls = [...filteredUrls].sort((a, b) => {
+    switch (sort) {
+      case "oldest":
+        return new Date(a.createdAt) - new Date(b.createdAt);
+
+      case "most-clicked":
+        return (b.clickCount ?? 0) - (a.clickCount ?? 0);
+
+      case "least-clicked":
+        return (a.clickCount ?? 0) - (b.clickCount ?? 0);
+
+      default:
+        return new Date(b.createdAt) - new Date(a.createdAt);
+    }
+  });
 
   if (loading) {
-    return <p className="p-10 text-center">Loading...</p>;
+    return <DashboardSkeleton />;
   }
 
   if (error) {
-    return <p className="p-10 text-center text-red-500">{error}</p>;
+    return (
+      <main className="relative isolate mx-auto flex min-h-[80vh] max-w-6xl items-center justify-center px-5 py-10">
+
+        <div
+          role="alert"
+          className="flex w-full max-w-md flex-col items-center rounded-2xl border border-border bg-surface/80 px-6 py-12 text-center backdrop-blur-xl"
+        >
+          <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-red-500/10">
+            <CircleAlert size={28} className="text-red-500" />
+          </div>
+
+          <h1 className="text-xl font-bold text-primary">
+            Unable to load dashboard
+          </h1>
+
+          <p className="mt-3 text-sm leading-6 text-secondary">{error}</p>
+
+          <button
+            type="button"
+            onClick={handleRetry}
+            className="mt-6 flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-700"
+          >
+            <RefreshCw size={16} />
+            Try again
+          </button>
+        </div>
+      </main>
+    );
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-5 py-10">
-      <h1 className="mb-6 text-3xl font-bold">Dashboard</h1>
+    <main className="relative isolate mx-auto min-h-[90vh] max-w-6xl px-5 py-10 sm:py-14">
+      <DashboardHeader />
 
-      <div className="mb-8 grid gap-4 md:grid-cols-3">
-        <div className="rounded-xl border p-5">
-          <p className="text-slate-500">Total URLs</p>
-          <h2 className="text-3xl font-bold">{urls.length}</h2>
-        </div>
+      <DashboardStats urls={urls} />
 
-        <div className="rounded-xl border p-5">
-          <p className="text-slate-500">Total Clicks</p>
-          <h2 className="text-3xl font-bold">{totalClicks}</h2>
-        </div>
+      <div className="mb-8 grid gap-4 lg:grid-cols-[1.35fr_1fr]">
+        <DashboardShortener
+          onCreated={(newUrl) => {
+            setUrls((prev) => [newUrl, ...prev]);
+            handleResetFilters();
+          }}
+        />
 
-        <div className="rounded-xl border p-5">
-          <p className="text-slate-500">Active URLs</p>
-          <h2 className="text-3xl font-bold">{activeUrls}</h2>
-        </div>
+        <ClickDistribution urls={urls} />
       </div>
 
-      <h2 className="mb-4 text-xl font-semibold">My URLs</h2>
+      <DashboardToolbar
+        search={search}
+        setSearch={setSearch}
+        filter={filter}
+        setFilter={setFilter}
+        sort={sort}
+        setSort={setSort}
+        resultCount={sortedUrls.length}
+      />
 
-      {urls.length === 0 ? (
-        <div className="rounded-xl border p-8 text-center">
-          <p>No URLs created yet.</p>
+      {actionError && (
+        <div
+          role="alert"
+          className="mb-5 flex items-center gap-3 rounded-xl border border-red-500/20 bg-red-500/5 px-4 py-3 text-sm text-red-600 dark:text-red-400"
+        >
+          <CircleAlert size={18} className="shrink-0" />
 
-          <Link to="/" className="mt-3 inline-block text-blue-600">
-            Create your first URL
-          </Link>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {urls.map((url) => (
-            <div key={url._id} className="rounded-xl border p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <a
-                  href={`${import.meta.env.VITE_BASE_URL}/${url.shortCode}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="break-all font-semibold text-blue-600"
-                >
-                  {`${import.meta.env.VITE_BASE_URL}/${url.shortCode}`}
-                </a>
+          <span className="flex-1">{actionError}</span>
 
-                <button
-                  type="button"
-                  onClick={() => handleCopy(url)}
-                  className="rounded-lg border px-4 py-2 text-sm hover:bg-slate-100"
-                >
-                  {copiedId === url._id ? "Copied!" : "Copy"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleStatusChange(url)}
-                  disabled={updatingId !== null || deletingId !== null}
-                  className={`rounded-lg px-4 py-2 text-sm text-white disabled:opacity-50 ${
-                    url.isActive
-                      ? "bg-orange-500 hover:bg-orange-600"
-                      : "bg-green-600 hover:bg-green-700"
-                  }`}
-                >
-                  {updatingId === url._id
-                    ? "Updating..."
-                    : url.isActive
-                      ? "Deactivate"
-                      : "Activate"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleDelete(url)}
-                  disabled={deletingId !== null || updatingId !== null}
-                  className="rounded-lg bg-red-500 px-4 py-2 text-sm text-white hover:bg-red-600 disabled:opacity-50"
-                >
-                  {deletingId === url._id ? "Deleting..." : "Delete"}
-                </button>
-
-                <Link
-                  to={`/analytics/${url._id}`}
-                  className="rounded-lg bg-purple-600 px-4 py-2 text-sm text-white hover:bg-purple-700"
-                >
-                  Analytics
-                </Link>
-              </div>
-
-              <p className="mt-2 break-all text-slate-600">{url.originalUrl}</p>
-
-              <div className="mt-3 flex gap-5 text-sm">
-                <span>Clicks: {url.clickCount}</span>
-
-                <span
-                  className={url.isActive ? "text-green-600" : "text-red-500"}
-                >
-                  {url.isActive ? "Active" : "Inactive"}
-                </span>
-              </div>
-            </div>
-          ))}
+          <button
+            type="button"
+            onClick={() => setActionError("")}
+            className="text-xs font-semibold hover:underline"
+          >
+            Dismiss
+          </button>
         </div>
       )}
+
+      <UrlList
+        urls={sortedUrls}
+        totalUrls={urls.length}
+        copiedId={copiedId}
+        updatingId={updatingId}
+        deletingId={deletingId}
+        handleCopy={handleCopy}
+        handleStatusChange={handleStatusChange}
+        onDelete={handleOpenDeleteModal}
+        onResetFilters={handleResetFilters}
+      />
+
+      <DeleteModal
+        url={selectedUrl}
+        onClose={handleCloseDeleteModal}
+        onConfirm={handleDelete}
+        deleting={deletingId !== null}
+        error={deleteError}
+      />
     </main>
   );
 }
