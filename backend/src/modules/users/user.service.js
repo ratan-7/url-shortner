@@ -38,11 +38,7 @@ const registerUser = async ({ name, email, password }) => {
     password: hashedPassword,
   });
 
-  return {
-    id: user._id,
-    name: user.name,
-    email: user.email,
-  };
+  return generateAuthResponse(user);
 };
 
 const loginUser = async ({ email, password }) => {
@@ -63,15 +59,6 @@ const loginUser = async ({ email, password }) => {
   }
 
   return generateAuthResponse(user);
-
-  return {
-    user: {
-      id: user._id,
-      name: user.name,
-      email: user.email,
-    },
-    token,
-  };
 };
 
 const getCurrentUser = async (userId) => {

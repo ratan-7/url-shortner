@@ -61,16 +61,20 @@ const register = async (req, res) => {
       });
     }
 
-    const user = await registerUser({
+    const result = await registerUser({
       name,
       email,
       password,
     });
 
+    setAuthCookie(res, result.token);
+
     return res.status(201).json({
       success: true,
       message: "Registration successful",
-      data: user,
+      data: {
+        user: result.user,
+      },
     });
   } catch (error) {
     if (error.message === "Email already registered" || error.code === 11000) {

@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { useNavigate } from "react-router-dom";
+
 import {
   Eye,
   EyeOff,
@@ -9,6 +10,7 @@ import {
 } from "lucide-react";
 import api from "../services/api";
 import AuthLayout from "../components/auth/AuthLayout";
+import AuthContext from "../context/AuthContext";
 
 function Register() {
   const [name, setName] = useState("");
@@ -18,6 +20,7 @@ function Register() {
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
+  const { login } = useContext(AuthContext);
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
@@ -27,13 +30,17 @@ function Register() {
     setLoading(true);
 
     try {
-      await api.post("/auth/register", {
+      const response = await api.post("/auth/register", {
         name: name.trim(),
         email: email.trim(),
         password,
       });
 
-      navigate("/login");
+      const user = response.data.data.user;
+
+      login(user);
+
+      navigate("/dashboard", { replace: true });
     } catch (error) {
       setError(error.response?.data?.message || "Registration failed");
     } finally {
