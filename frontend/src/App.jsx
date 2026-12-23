@@ -10,6 +10,7 @@ import Dashboard from "./pages/Dashboard";
 import Analytics from "./pages/Analytics";
 import NotFound from "./pages/NotFound";
 import ProtectedRoute from "./routes/ProtectedRoute";
+import ScrollToTop from "./components/common/ScrollToTop";
 
 function App() {
   const [isMobile, setIsMobile] = useState(
@@ -32,6 +33,7 @@ function App() {
 
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <div className="relative isolate min-h-screen pb-[calc(7rem+env(safe-area-inset-bottom))] md:pb-0">
         <PageBackground />
 
