@@ -23,6 +23,7 @@ import Features from "../components/home/Features";
 import DashboardPreview from "../components/home/DashboardPreview";
 import FinalCTA from "../components/home/FinalCTA";
 import Footer from "../components/common/Footer";
+import SectionDivider from "../components/home/SectionDivider";
 
 import {
   getGuestUrls,
@@ -125,7 +126,7 @@ function Home() {
     <main>
       <section
         id="hero"
-        className="relative isolate flex min-h-[calc(100svh-80px)] scroll-mt-24 items-center justify-center overflow-hidden px-5 py-20"
+        className="relative isolate -mt-[82px] flex min-h-[100svh] scroll-mt-24 items-center justify-center overflow-hidden bg-background px-5 pb-20 pt-[162px]"
       >
         <InteractiveGrid />
         <HeroIllustrations />
@@ -407,10 +408,22 @@ function Home() {
         </section>
       )}
 
-      <HowItWorks />
-      <Features />
-      <DashboardPreview />
+      <div className="home-section-frame">
+        <HowItWorks />
+
+        <SectionDivider />
+
+        <Features />
+
+        <SectionDivider />
+
+        <DashboardPreview />
+
+        <SectionDivider />
+      </div>
+
       <FinalCTA />
+
       <Footer />
     </main>
   );

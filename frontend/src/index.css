@@ -300,3 +300,112 @@
     animation: none;
   }
 }
+
+.home-section-frame {
+  --frame-border: rgba(100, 116, 139, 0.24);
+  --frame-stripe: rgba(100, 116, 139, 0.15);
+  --frame-cross: rgba(71, 85, 105, 0.65);
+
+  position: relative;
+  isolation: isolate;
+}
+
+.dark .home-section-frame {
+  --frame-border: rgba(148, 163, 184, 0.16);
+  --frame-stripe: rgba(148, 163, 184, 0.1);
+  --frame-cross: rgba(148, 163, 184, 0.65);
+}
+
+.home-section-frame::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  width: min(100%, 72rem);
+  transform: translateX(-50%);
+  border-left: 1px solid var(--frame-border);
+  border-right: 1px solid var(--frame-border);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.home-section-frame > section {
+  border-top: none;
+}
+
+.section-divider {
+  height: 18px;
+  border-top: 1px solid var(--frame-border);
+  border-bottom: 1px solid var(--frame-border);
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0px,
+    transparent 6px,
+    var(--frame-stripe) 6px,
+    var(--frame-stripe) 7px
+  );
+  pointer-events: none;
+  z-index: 2;
+}
+
+.section-cross {
+  position: absolute;
+  top: 50%;
+  width: 13px;
+  height: 13px;
+  transform: translate(-50%, -50%);
+}
+
+.section-cross-left {
+  left: 0;
+}
+
+.section-cross-right {
+  left: 100%;
+}
+
+.section-cross::before,
+.section-cross::after {
+  content: "";
+  position: absolute;
+  background-color: var(--frame-cross);
+  border-radius: 1px;
+}
+
+.section-cross::before {
+  width: 13px;
+  height: 1px;
+  top: 6px;
+  left: 0;
+}
+
+.section-cross::after {
+  width: 1px;
+  height: 13px;
+  left: 6px;
+  top: 0;
+}
+
+@media (max-width: 1176px) {
+  .home-section-frame::before {
+    width: calc(100% - 24px);
+  }
+
+  .section-divider-inner {
+    width: calc(100% - 24px);
+  }
+}
+
+@media (max-width: 640px) {
+  .home-section-frame::before {
+    width: calc(100% - 16px);
+  }
+
+  .section-divider-inner {
+    width: calc(100% - 16px);
+  }
+
+  .section-divider {
+    height: 14px;
+  }
+}

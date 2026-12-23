@@ -23,8 +23,8 @@ function AnalyticsCard() {
       </h3>
 
       <p className="mt-2 text-sm leading-6 text-secondary">
-        Understand how your links perform with daily click trends and
-        recent activity.
+        Understand how your links perform with daily click trends and recent
+        activity.
       </p>
 
       <div className="mt-8 flex items-end justify-between gap-3">
@@ -108,11 +108,9 @@ function AnalyticsCard() {
           </svg>
 
           <div className="mt-4 flex justify-between text-[11px] text-secondary">
-            {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(
-              (day) => (
-                <span key={day}>{day}</span>
-              ),
-            )}
+            {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
+              <span key={day}>{day}</span>
+            ))}
           </div>
         </div>
       </div>
@@ -139,9 +137,7 @@ function AliasCard() {
 
       <div className="mt-auto pt-6">
         <div className="flex items-center rounded-xl border border-border bg-background p-3 transition focus-within:border-blue-500/50">
-          <span className="shrink-0 text-xs text-secondary">
-            go.example/
-          </span>
+          <span className="shrink-0 text-xs text-secondary">go.example/</span>
 
           <input
             type="text"
@@ -156,9 +152,7 @@ function AliasCard() {
           />
         </div>
 
-        <p className="mt-2 text-xs text-secondary">
-          Try editing the alias.
-        </p>
+        <p className="mt-2 text-xs text-secondary">Try editing the alias.</p>
       </div>
     </article>
   );
@@ -313,10 +307,7 @@ function RedirectCard() {
 
 function Features() {
   return (
-    <section
-      id="features"
-      className="scroll-mt-24 border-t border-border py-24 sm:py-32"
-    >
+    <section id="features" className="scroll-mt-24 py-24 sm:py-32">
       <div className="mx-auto max-w-6xl px-5">
         <div className="mb-14 text-center">
           <p className="mb-5 text-xs font-semibold uppercase tracking-[0.25em] text-accent">

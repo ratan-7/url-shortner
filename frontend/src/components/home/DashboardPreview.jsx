@@ -201,7 +201,7 @@ function DashboardPreview() {
   const { user } = useContext(AuthContext);
 
   return (
-    <section className="overflow-hidden border-t border-border py-24 sm:py-32">
+    <section className="overflow-hidden py-24 sm:py-32">
       <div className="mx-auto grid max-w-6xl items-center gap-16 px-5 lg:grid-cols-2 lg:gap-24">
         <div className="order-2 lg:order-1" aria-hidden="true">
           <DashboardMockup />
