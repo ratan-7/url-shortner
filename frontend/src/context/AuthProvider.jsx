@@ -1,11 +1,30 @@
 import { useEffect, useState } from "react";
 import AuthContext from "./AuthContext";
 import api from "../services/api";
+import SplashScreen from "../components/common/SplashScreen";
 
 function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const [isStandalone] = useState(
+    () =>
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.navigator.standalone === true,
+  );
+
+  const [splashComplete, setSplashComplete] = useState(!isStandalone);
+
+  useEffect(() => {
+    if (!isStandalone) return;
+
+    const timer = setTimeout(() => {
+      setSplashComplete(true);
+    }, 1200);
+
+    return () => clearTimeout(timer);
+  }, [isStandalone]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -16,7 +35,9 @@ function AuthProvider({ children }) {
           signal: controller.signal,
         });
 
-        setUser(response.data.data.user);
+        if (!controller.signal.aborted) {
+          setUser(response.data.data.user);
+        }
       } catch (error) {
         if (controller.signal.aborted) return;
 
@@ -46,6 +67,10 @@ function AuthProvider({ children }) {
     setUser(null);
   };
 
+  if (isStandalone && (loading || !splashComplete)) {
+    return <SplashScreen />;
+  }
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
@@ -61,7 +86,7 @@ function AuthProvider({ children }) {
 
         <button
           onClick={() => window.location.reload()}
-          className="rounded-lg bg-blue-600 px-4 py-2 text-white"
+          className="rounded-lg bg-blue-600 px-5 py-3 text-white"
         >
           Retry
         </button>
