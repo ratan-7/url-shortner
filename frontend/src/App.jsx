@@ -8,6 +8,7 @@ import MobileDock from "./components/common/MobileDock";
 import ScrollToTop from "./components/common/ScrollToTop";
 import ProtectedRoute from "./routes/ProtectedRoute";
 import Home from "./pages/Home";
+import PageMetadata from "./components/common/PageMetadata";
 
 const Login = lazy(() => import("./pages/Login"));
 const Register = lazy(() => import("./pages/Register"));
@@ -53,6 +54,7 @@ function App() {
 
   return (
     <BrowserRouter>
+      <PageMetadata />
       <ScrollToTop />
 
       <div className="relative isolate min-h-screen pb-[calc(7rem+env(safe-area-inset-bottom))] md:pb-0">
