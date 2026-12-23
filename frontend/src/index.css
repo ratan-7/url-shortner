@@ -658,75 +658,112 @@
 .splash-screen {
   background:
     radial-gradient(
-      ellipse at 15% 15%,
-      rgba(96, 165, 250, 0.16),
-      transparent 55%
+      ellipse at 50% 45%,
+      rgba(59, 130, 246, 0.08),
+      transparent 60%
     ),
-    radial-gradient(
-      ellipse at 85% 85%,
-      rgba(129, 140, 248, 0.14),
-      transparent 55%
-    ),
-    #f5f8ff;
+    #f8faff;
 }
 
 .dark .splash-screen {
   background:
     radial-gradient(
-      ellipse at 15% 15%,
-      rgba(37, 99, 235, 0.14),
-      transparent 55%
-    ),
-    radial-gradient(
-      ellipse at 85% 85%,
-      rgba(79, 70, 229, 0.12),
-      transparent 55%
+      ellipse at 50% 45%,
+      rgba(37, 99, 235, 0.12),
+      transparent 60%
     ),
     #0b101a;
 }
 
+.splash-glow {
+  width: min(420px, 85vw);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(59, 130, 246, 0.17) 0%,
+    rgba(99, 102, 241, 0.06) 45%,
+    transparent 72%
+  );
+  animation: splashAmbientGlow 3s ease-in-out infinite;
+}
+
 .splash-logo {
-  animation: splash-logo-enter 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  filter: drop-shadow(0 12px 24px rgba(37, 99, 235, 0.25));
+  animation: splashLogoReveal 800ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  filter: drop-shadow(0 16px 26px rgba(37, 99, 235, 0.24));
+}
+
+.dark .splash-logo {
+  filter: drop-shadow(0 14px 30px rgba(37, 99, 235, 0.35));
+}
+
+.splash-ring {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  border: 1px solid rgba(59, 130, 246, 0.28);
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.splash-ring-one {
+  animation: splashRingExpand 1800ms ease-out 250ms infinite;
+}
+
+.splash-ring-two {
+  animation: splashRingExpand 1800ms ease-out 750ms infinite;
 }
 
 .splash-title {
-  animation: splash-title-enter 600ms ease-out 150ms both;
+  animation: splashTitleReveal 650ms cubic-bezier(0.22, 1, 0.36, 1) 200ms both;
 }
 
-.splash-glow {
-  animation: splash-glow-pulse 2.5s ease-in-out infinite;
+.splash-dots {
+  animation: splashDotsReveal 400ms ease-out 450ms both;
 }
 
-.splash-progress {
-  animation: splash-title-enter 500ms ease-out 250ms both;
+.splash-dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: rgb(var(--accent));
+  animation: splashDotPulse 1200ms ease-in-out infinite;
 }
 
-.splash-progress-bar {
-  animation: splash-loading 1.3s ease-in-out infinite;
+.splash-dots span:nth-child(2) {
+  animation-delay: 150ms;
 }
 
-@keyframes splash-logo-enter {
+.splash-dots span:nth-child(3) {
+  animation-delay: 300ms;
+}
+
+@keyframes splashLogoReveal {
   0% {
     opacity: 0;
-    transform: scale(0.75) translateY(12px);
+    transform: translateY(14px) scale(0.65);
   }
 
-  65% {
+  60% {
     opacity: 1;
-    transform: scale(1.05) translateY(0);
+    transform: translateY(-3px) scale(1.06);
+  }
+
+  80% {
+    transform: translateY(1px) scale(0.98);
   }
 
   100% {
     opacity: 1;
-    transform: scale(1) translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 
-@keyframes splash-title-enter {
+@keyframes splashTitleReveal {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(100%);
   }
 
   to {
@@ -735,26 +772,58 @@
   }
 }
 
-@keyframes splash-glow-pulse {
+@keyframes splashRingExpand {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+
+  25% {
+    opacity: 0.65;
+  }
+
+  100% {
+    opacity: 0;
+    transform: scale(1.75);
+  }
+}
+
+@keyframes splashAmbientGlow {
   0%,
   100% {
-    opacity: 0.6;
+    opacity: 0.7;
     transform: scale(0.95);
   }
 
   50% {
     opacity: 1;
-    transform: scale(1.15);
+    transform: scale(1.1);
   }
 }
 
-@keyframes splash-loading {
-  0% {
-    transform: translateX(-110%);
+@keyframes splashDotsReveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
   }
 
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes splashDotPulse {
+  0%,
+  60%,
   100% {
-    transform: translateX(210%);
+    opacity: 0.3;
+    transform: translateY(0) scale(0.85);
+  }
+
+  30% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1);
   }
 }
 
@@ -762,8 +831,13 @@
   .splash-logo,
   .splash-title,
   .splash-glow,
-  .splash-progress,
-  .splash-progress-bar {
+  .splash-ring,
+  .splash-dots,
+  .splash-dots span {
     animation: none;
+  }
+
+  .splash-ring {
+    display: none;
   }
 }
