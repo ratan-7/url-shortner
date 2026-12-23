@@ -169,8 +169,8 @@ function DashboardMockup() {
                   <span
                     className={`rounded-full px-2 py-1 text-[10px] font-medium ${
                       link.active
-                        ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                        : "bg-red-500/10 text-red-500"
+                        ? "bg-emerald-500/10 text-emerald-800 dark:text-emerald-400"
+                        : "bg-red-500/10 text-red-700 dark:text-red-400"
                     }`}
                   >
                     {link.active ? "Active" : "Inactive"}
@@ -190,7 +190,7 @@ function DashboardMockup() {
         <div>
           <p className="text-xs text-secondary">Click growth</p>
 
-          <p className="text-lg font-bold text-emerald-500">+32.6%</p>
+          <p className="text-lg font-bold text-emerald-800 dark:text-emerald-400">+32.6%</p>
         </div>
       </div>
     </div>

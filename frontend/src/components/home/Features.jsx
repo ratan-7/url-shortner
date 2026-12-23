@@ -39,7 +39,7 @@ function AnalyticsCard() {
           </p>
         </div>
 
-        <span className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+        <span className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-400">
           <TrendingUp size={15} />
           32.6%
         </span>
@@ -192,8 +192,8 @@ function ManagementCard() {
               <span
                 className={`text-xs ${
                   isActive
-                    ? "text-emerald-600 dark:text-emerald-400"
-                    : "text-red-500"
+                    ? "text-emerald-800 dark:text-emerald-400"
+                    : "text-red-700 dark:text-red-400"
                 }`}
               >
                 {isActive ? "Active" : "Inactive"}

@@ -92,7 +92,7 @@ function AnalyticsPreview() {
           <p className="text-2xl font-bold text-primary">1,284</p>
         </div>
 
-        <div className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+        <div className="flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-800 dark:text-emerald-400">
           <TrendingUp size={14} />
           24.8%
         </div>
