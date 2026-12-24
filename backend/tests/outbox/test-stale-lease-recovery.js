@@ -21,7 +21,7 @@ const testStaleLeaseRecovery = async () => {
     });
 
     mock.module("../../src/infrastructure/queue/analytics.producer.js", {
-      namedExports: {
+      exports: {
         addAnalyticsJob: mockAddAnalyticsJob,
       },
     });
