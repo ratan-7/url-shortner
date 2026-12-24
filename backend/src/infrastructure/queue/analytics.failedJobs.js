@@ -1,6 +1,8 @@
-import { analyticsQueue } from "./analytics.queue.js";
+import { getAnalyticsQueue } from "./analytics.queue.js";
 
 const getFailedAnalyticsJobs = async () => {
+  const analyticsQueue = getAnalyticsQueue();
+
   const failedJobs = await analyticsQueue.getFailed(0, 49);
 
   return failedJobs.map((job) => ({
@@ -13,6 +15,8 @@ const getFailedAnalyticsJobs = async () => {
 };
 
 const retryAnalyticsJob = async (jobId) => {
+  const analyticsQueue = getAnalyticsQueue();
+
   const job = await analyticsQueue.getJob(jobId);
 
   if (!job) {
@@ -32,6 +36,8 @@ const retryAnalyticsJob = async (jobId) => {
 };
 
 const getAnalyticsJobState = async (jobId) => {
+  const analyticsQueue = getAnalyticsQueue();
+
   const job = await analyticsQueue.getJob(jobId);
 
   if (!job) {
