@@ -1,74 +1,169 @@
 import "../setup.js";
 import { env } from "../../src/config/env.js";
-
 import mongoose from "mongoose";
 import { randomUUID } from "node:crypto";
+import test from "node:test";
+import assert from "node:assert/strict";
 import OutboxEvent from "../../src/infrastructure/queue/outbox.model.js";
 
-const testMaxAttempts = async () => {
-  const eventId = randomUUID();
+test("Outbox maximum publishing attempts", async (t) => {
+  const dbName = `outbox_test_${randomUUID().slice(0, 8)}`;
+
+  const mockAddAnalyticsJob = t.mock.fn(async () => {
+    return { success: true };
+  });
 
   try {
     await mongoose.connect(env.MONGODB_URI, {
-      dbName: `outbox_test_${randomUUID().slice(0, 8)}`,
+      dbName,
+    });
+
+    await OutboxEvent.init();
+
+    console.log("Test database connected:", dbName);
+
+    t.mock.module("../../src/infrastructure/queue/analytics.producer.js", {
+      exports: {
+        addAnalyticsJob: mockAddAnalyticsJob,
+      },
     });
 
     const { publishPendingEvents } =
       await import("../../src/infrastructure/queue/outbox.publisher.js");
 
-    await OutboxEvent.create({
-      eventId,
-      eventType: "click",
-      payload: { eventId },
-      status: "processing",
-      attempts: 5,
-      leaseToken: randomUUID(),
-      processingAt: new Date(Date.now() - 120 * 1000),
-      nextAttemptAt: new Date(Date.now() - 180 * 1000),
-    });
+    const scenarios = [
+      {
+        name: "Pending event with exhausted attempts",
+        status: "pending",
+        attempts: 5,
+        expectedStatus: "failed",
+        expectedAttempts: 5,
+        expectedCalls: 0,
+      },
+      {
+        name: "Expired processing event with exhausted attempts",
+        status: "processing",
+        attempts: 5,
+        stale: true,
+        expectedStatus: "failed",
+        expectedAttempts: 5,
+        expectedCalls: 0,
+      },
+      {
+        name: "Active processing event must remain untouched",
+        status: "processing",
+        attempts: 5,
+        stale: false,
+        expectedStatus: "processing",
+        expectedAttempts: 5,
+        expectedCalls: 0,
+      },
+      {
+        name: "Final publishing attempt is allowed",
+        status: "pending",
+        attempts: 4,
+        expectedStatus: "published",
+        expectedAttempts: 5,
+        expectedCalls: 1,
+      },
+    ];
 
-    console.log("Exhausted stale event created:", eventId);
+    for (const scenario of scenarios) {
+      await t.test(scenario.name, async () => {
+        const eventId = randomUUID();
 
-    await publishPendingEvents();
+        const isProcessing = scenario.status === "processing";
 
-    const event = await OutboxEvent.findOne({ eventId });
+        const leaseToken = isProcessing ? randomUUID() : null;
 
-    console.log("Final Event:", {
-      status: event.status,
-      attempts: event.attempts,
-      leaseToken: event.leaseToken,
-      processingAt: event.processingAt,
-      lastError: event.lastError,
-      nextAttemptAt: event.nextAttemptAt,
-    });
+        const processingAt = isProcessing
+          ? new Date(Date.now() - (scenario.stale ? 120000 : 0))
+          : null;
 
-    if (
-      event.status === "failed" &&
-      event.attempts === 5 &&
-      event.leaseToken === null &&
-      event.processingAt === null &&
-      event.nextAttemptAt === null &&
-      event.lastError === "Maximum publishing attempts exhausted"
-    ) {
-      console.log("TEST PASSED");
-    } else {
-      console.log("TEST FAILED");
-      process.exitCode = 1;
+        mockAddAnalyticsJob.mock.resetCalls();
+
+        try {
+          const event = await OutboxEvent.create({
+            eventId,
+            eventType: "click",
+            payload: {
+              eventId,
+              urlId: new mongoose.Types.ObjectId().toString(),
+            },
+            status: scenario.status,
+            attempts: scenario.attempts,
+            leaseToken,
+            processingAt,
+            nextAttemptAt: null,
+          });
+
+          await publishPendingEvents();
+
+          const updatedEvent = await OutboxEvent.findById(event._id).lean();
+
+          assert.ok(updatedEvent);
+
+          assert.equal(updatedEvent.status, scenario.expectedStatus);
+
+          assert.equal(updatedEvent.attempts, scenario.expectedAttempts);
+
+          assert.equal(
+            mockAddAnalyticsJob.mock.callCount(),
+            scenario.expectedCalls,
+          );
+
+          if (scenario.expectedStatus === "failed") {
+            assert.equal(updatedEvent.leaseToken, null);
+            assert.equal(updatedEvent.processingAt, null);
+            assert.equal(updatedEvent.nextAttemptAt, null);
+            assert.equal(updatedEvent.publishedAt, null);
+
+            assert.equal(
+              updatedEvent.lastError,
+              "Maximum publishing attempts exhausted",
+            );
+
+            await publishPendingEvents();
+
+            const recheckedEvent = await OutboxEvent.findById(event._id).lean();
+
+            assert.equal(recheckedEvent.status, "failed");
+            assert.equal(recheckedEvent.attempts, 5);
+            assert.equal(mockAddAnalyticsJob.mock.callCount(), 0);
+          }
+
+          if (scenario.expectedStatus === "processing") {
+            assert.equal(updatedEvent.leaseToken, leaseToken);
+
+            assert.equal(
+              updatedEvent.processingAt.getTime(),
+              processingAt.getTime(),
+            );
+
+            assert.equal(updatedEvent.publishedAt, null);
+            assert.equal(updatedEvent.lastError, null);
+          }
+
+          if (scenario.expectedStatus === "published") {
+            assert.ok(updatedEvent.publishedAt instanceof Date);
+            assert.equal(updatedEvent.leaseToken, null);
+            assert.equal(updatedEvent.processingAt, null);
+            assert.equal(updatedEvent.nextAttemptAt, null);
+            assert.equal(updatedEvent.lastError, null);
+
+            assert.equal(
+              mockAddAnalyticsJob.mock.calls[0].arguments[0].eventId,
+              eventId,
+            );
+          }
+        } finally {
+          await OutboxEvent.deleteOne({ eventId });
+        }
+      });
     }
-  } catch (error) {
-    console.error("Test error:", error.message);
   } finally {
-    try {
-      if (mongoose.connection.readyState === 1) {
-        await OutboxEvent.deleteOne({ eventId });
-      }
-    } catch (error) {
-      console.error("Cleanup failed:", error.message);
-      process.exitCode = 1;
-    } finally {
-      await mongoose.disconnect();
-    }
-  }
-};
+    await mongoose.disconnect();
 
-testMaxAttempts();
+    console.log("MongoDB disconnected");
+  }
+});
