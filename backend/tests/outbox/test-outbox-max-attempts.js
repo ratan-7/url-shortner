@@ -1,20 +1,20 @@
-import dotenv from "dotenv";
-dotenv.config({ path: "../.env" });
+import "../setup.js";
+import { env } from "../../src/config/env.js";
 
 import mongoose from "mongoose";
 import { randomUUID } from "node:crypto";
-import OutboxEvent from "./infrastructure/queue/outbox.model.js";
+import OutboxEvent from "../../src/infrastructure/queue/outbox.model.js";
 
 const testMaxAttempts = async () => {
   const eventId = randomUUID();
 
   try {
-    await mongoose.connect(process.env.MONGODB_URI, {
+    await mongoose.connect(env.MONGODB_URI, {
       dbName: `outbox_test_${randomUUID().slice(0, 8)}`,
     });
 
     const { publishPendingEvents } =
-      await import("./infrastructure/queue/outbox.publisher.js");
+      await import("../../src/infrastructure/queue/outbox.publisher.js");
 
     await OutboxEvent.create({
       eventId,

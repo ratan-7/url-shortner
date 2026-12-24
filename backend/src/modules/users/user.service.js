@@ -3,10 +3,11 @@ import jwt from "jsonwebtoken";
 import User from "./user.model.js";
 import { verifyGoogleToken } from "./googleAuth.service.js";
 import AppError from "../../utils/AppError.js";
+import { env } from "../../config/env.js";
 
 const generateAuthResponse = (user) => {
-  const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRES_IN || "7d",
+  const token = jwt.sign({ userId: user._id }, env.JWT_SECRET, {
+    expiresIn: env.JWT_EXPIRES_IN,
   });
 
   return {

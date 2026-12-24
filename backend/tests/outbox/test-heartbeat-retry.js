@@ -1,9 +1,8 @@
-import dotenv from "dotenv";
+import "../setup.js";
 
-dotenv.config({ path: "../.env" });
 
 const { renewLeaseWithRetry } =
-  await import("./infrastructure/queue/outbox.publisher.js");
+  await import("../../src/infrastructure/queue/outbox.publisher.js");
 
 const testHeartbeatRetry = async () => {
   const scenarios = [

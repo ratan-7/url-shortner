@@ -4,6 +4,7 @@ frontend/node_modules
 .env
 .env.*
 !.env.example
+!.env.test.example
 
 
 # Local performance benchmark outputs

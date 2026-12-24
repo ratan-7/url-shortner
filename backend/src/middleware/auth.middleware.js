@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import { env } from "../config/env.js";
 
 const protect = (req, res, next) => {
   try {
@@ -14,7 +15,7 @@ const protect = (req, res, next) => {
         message: "Authentication required",
       });
     }
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, env.JWT_SECRET);
 
     req.user = {
       userId: decoded.userId,
@@ -48,7 +49,7 @@ const optionalAuth = (req, res, next) => {
 
     const token = cookieToken || authHeader.split(" ")[1];
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, env.JWT_SECRET);
 
     req.user = {
       userId: decoded.userId,

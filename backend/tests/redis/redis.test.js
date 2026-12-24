@@ -1,4 +1,5 @@
-import { redisClient, connectRedis } from "./connection.js";
+import "../setup.js";
+import { redisClient, connectRedis } from "../../src/infrastructure/redis/connection.js";
 
 const testRedis = async () => {
   try {

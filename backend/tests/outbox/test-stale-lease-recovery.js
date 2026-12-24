@@ -1,11 +1,11 @@
-import dotenv from "dotenv";
-dotenv.config({ path: "../.env" });
+import "../setup.js";
+import { env } from "../../src/config/env.js";
 
 import mongoose from "mongoose";
 import { randomUUID } from "node:crypto";
 import { mock } from "node:test";
 import assert from "node:assert/strict";
-import OutboxEvent from "./infrastructure/queue/outbox.model.js";
+import OutboxEvent from "../../src/infrastructure/queue/outbox.model.js";
 
 const testStaleLeaseRecovery = async () => {
   const eventId = randomUUID();
@@ -16,18 +16,18 @@ const testStaleLeaseRecovery = async () => {
   });
 
   try {
-    await mongoose.connect(process.env.MONGODB_URI, {
+    await mongoose.connect(env.MONGODB_URI, {
       dbName: `outbox_test_${randomUUID().slice(0, 8)}`,
     });
 
-    mock.module("./infrastructure/queue/analytics.producer.js", {
+    mock.module("../../src/infrastructure/queue/analytics.producer.js", {
       namedExports: {
         addAnalyticsJob: mockAddAnalyticsJob,
       },
     });
 
     const { publishPendingEvents } =
-      await import("./infrastructure/queue/outbox.publisher.js");
+      await import("../../src/infrastructure/queue/outbox.publisher.js");
 
     const event = await OutboxEvent.create({
       eventId,
