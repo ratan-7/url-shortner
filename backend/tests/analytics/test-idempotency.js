@@ -68,6 +68,30 @@ const test = async () => {
 
     console.log("PASS: Different event recorded");
 
+    const concurrentEvent = {
+      ...eventData,
+      eventId: randomUUID(),
+    };
+
+    const results = await Promise.allSettled(
+      Array.from({ length: 5 }, () => recordClick(concurrentEvent)),
+    );
+
+    const failed = results.filter((result) => result.status === "rejected");
+
+    if (failed.length > 0) {
+      console.error(
+        "Concurrent errors:",
+        failed.map((result) => result.reason.message),
+      );
+    }
+
+    await verifyCounts(3);
+
+    assert.equal(failed.length, 0, "Concurrent event processing failed");
+
+    console.log("PASS: Concurrent duplicate events handled correctly");
+
     console.log("Idempotency test passed");
   } catch (error) {
     console.error("Idempotency test failed:", error);
