@@ -1,27 +1,91 @@
 import "../setup.js";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 import connectDB from "../../src/infrastructure/database/connection.js";
 import { recordClick } from "../../src/modules/analytics/analytics.service.js";
+import ClickEvent from "../../src/modules/analytics/clickEvent.model.js";
+import URL from "../../src/modules/urls/url.model.js";
 
 const test = async () => {
+  const urlId = new mongoose.Types.ObjectId();
+
   try {
     await connectDB();
 
+    await Promise.all([URL.init(), ClickEvent.init()]);
+
+    const url = await URL.create({
+      _id: urlId,
+      originalUrl: "https://example.com",
+      shortCode: `test-${randomUUID()}`,
+      ownerType: "guest",
+    });
+
     const eventData = {
-      eventId: "c15e999f-96e7-4ce7-ab16-e015f3153947",
-      urlId: "6b169fb4d724aff393af364a",
+      eventId: randomUUID(),
+      urlId: url._id,
       referer: null,
       userAgent: "Idempotency-Test",
     };
 
-    await recordClick(eventData);
-    await recordClick(eventData);
+    const verifyCounts = async (expected) => {
+      const updatedUrl = await URL.findById(urlId);
 
-    console.log("Duplicate event test completed");
+      const eventCount = await ClickEvent.countDocuments({
+        urlId,
+      });
+
+      assert.ok(updatedUrl, "Test URL must exist");
+
+      assert.equal(
+        updatedUrl.clickCount,
+        expected,
+        "Unexpected URL click count",
+      );
+
+      assert.equal(eventCount, expected, "Unexpected click event count");
+    };
+
+    await verifyCounts(0);
+
+    await recordClick(eventData);
+    await verifyCounts(1);
+
+    console.log("PASS: First click recorded");
+
+    await recordClick(eventData);
+    await verifyCounts(1);
+
+    console.log("PASS: Duplicate event ignored");
+
+    await recordClick({
+      ...eventData,
+      eventId: randomUUID(),
+    });
+
+    await verifyCounts(2);
+
+    console.log("PASS: Different event recorded");
+
+    console.log("Idempotency test passed");
   } catch (error) {
-    console.error(error);
+    console.error("Idempotency test failed:", error);
+    process.exitCode = 1;
   } finally {
-    await mongoose.disconnect();
+    try {
+      if (mongoose.connection.readyState === 1) {
+        await ClickEvent.deleteMany({ urlId });
+        await URL.deleteOne({ _id: urlId });
+
+        console.log("Test data cleaned");
+      }
+    } catch (error) {
+      console.error("Cleanup failed:", error);
+      process.exitCode = 1;
+    } finally {
+      await mongoose.disconnect();
+    }
   }
 };
 
