@@ -21,71 +21,29 @@ function DockButton({
   expanded,
   children,
 }) {
-  const [showTooltip, setShowTooltip] = useState(false);
-
-  const timer = useRef(null);
-  const longPress = useRef(false);
-
-  useEffect(() => {
-    return () => clearTimeout(timer.current);
-  }, []);
-
-  const handlePointerDown = (event) => {
-    longPress.current = false;
-
-    if (event.pointerType !== "touch") return;
-
-    clearTimeout(timer.current);
-
-    timer.current = setTimeout(() => {
-      longPress.current = true;
-      setShowTooltip(true);
-    }, 450);
-  };
-
-  const handlePointerEnd = () => {
-    clearTimeout(timer.current);
-    setShowTooltip(false);
-  };
-
-  const handleClick = (event) => {
-    if (longPress.current && event.detail !== 0) {
-      longPress.current = false;
-      return;
-    }
-
-    setShowTooltip(false);
-    onClick();
-  };
-
   return (
     <button
       type="button"
       aria-label={label}
       aria-expanded={expanded}
-      onClick={handleClick}
-      onPointerDown={handlePointerDown}
-      onPointerUp={handlePointerEnd}
-      onPointerCancel={handlePointerEnd}
-      onPointerLeave={handlePointerEnd}
-      onContextMenu={(event) => event.preventDefault()}
-      className={`dock-button relative flex shrink-0 select-none items-center justify-center rounded-full ${
-        primary
-          ? "h-[54px] w-[54px] bg-gradient-to-br from-blue-400 via-blue-600 to-blue-700 text-white shadow-[0_5px_18px_rgba(37,99,235,0.4)]"
-          : active
-            ? "h-11 w-11 bg-blue-500/15 text-blue-600 dark:text-blue-400"
-            : "h-11 w-11 text-secondary"
+      aria-current={active && expanded === undefined ? "location" : undefined}
+      onClick={onClick}
+      className={`flex h-16 min-w-0 select-none flex-col items-center justify-center gap-1 rounded-lg transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent active:text-accent ${
+        active || primary ? "text-accent" : "text-secondary"
       }`}
     >
       <span
         aria-hidden="true"
-        className={`dock-tooltip ${showTooltip ? "dock-tooltip-visible" : ""}`}
+        className={`grid h-6 w-6 place-items-center ${
+          primary ? "rounded-lg bg-blue-600 text-white" : ""
+        }`}
       >
-        {label}
-      </span>
-
-      <span className="dock-icon flex items-center justify-center">
         {children}
+      </span>
+      <span className={`text-[clamp(10px,3vw,12px)] leading-4 ${
+        active || primary ? "font-bold" : "font-medium"
+      }`}>
+        {primary ? "Shorten" : label}
       </span>
     </button>
   );
@@ -260,11 +218,11 @@ function MobileDock() {
   return (
     <div
       ref={dockRef}
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex justify-center px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-[60] border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
     >
-      <div className="pointer-events-auto relative w-full max-w-[360px]">
+      <div className="relative mx-auto w-full max-w-lg">
         {profileOpen && (
-          <div className="liquid-glass absolute bottom-[84px] right-0 w-60 overflow-hidden rounded-2xl p-2">
+          <div className="absolute bottom-full right-3 mb-2 max-h-[65dvh] w-60 overflow-y-auto rounded-2xl border border-border bg-surface p-2 shadow-lg">
             {user ? (
               <>
                 <div className="border-b border-border px-3 py-3">
@@ -339,7 +297,7 @@ function MobileDock() {
 
         <nav
           aria-label="Mobile navigation"
-          className="liquid-glass liquid-dock flex h-[68px] items-center justify-between rounded-full px-3"
+          className="grid grid-cols-5 items-center"
         >
           <DockButton
             label="Home"
@@ -358,7 +316,7 @@ function MobileDock() {
           </DockButton>
 
           <DockButton label="Shorten link" onClick={handleShorten} primary>
-            <Plus size={29} strokeWidth={2} />
+            <Plus size={19} strokeWidth={2} />
           </DockButton>
 
           <DockButton
@@ -372,7 +330,7 @@ function MobileDock() {
           <DockButton
             label="Profile"
             onClick={() => setProfileOpen((prev) => !prev)}
-            active={profileOpen}
+            active={profileOpen || ["/login", "/register"].includes(location.pathname)}
             expanded={profileOpen}
           >
             <UserRound size={23} strokeWidth={1.9} />
