@@ -1,50 +1,67 @@
 import "../setup.js";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { renewLeaseWithRetry } from "../../src/infrastructure/queue/outbox.publisher.js";
 
+const scenarios = [
+  {
+    name: "Immediate lease renewal",
+    renew: () => true,
+    expectedSuccess: true,
+    expectedOwnershipLost: false,
+    expectedAttempts: 1,
+  },
+  {
+    name: "Temporary MongoDB failure",
+    renew: (attempt) => {
+      if (attempt === 1) {
+        throw new Error("Temporary MongoDB error");
+      }
 
-const { renewLeaseWithRetry } =
-  await import("../../src/infrastructure/queue/outbox.publisher.js");
-
-const testHeartbeatRetry = async () => {
-  const scenarios = [
-    {
-      name: "Temporary MongoDB failure",
-      renew: (attempt) => {
-        if (attempt === 1) {
-          throw new Error("Temporary MongoDB error");
-        }
-        return true;
-      },
-      expectedSuccess: true,
-      expectedOwnershipLost: false,
-      expectedAttempts: 2,
+      return true;
     },
-    {
-      name: "Persistent MongoDB failure",
-      renew: () => {
-        throw new Error("MongoDB unavailable");
-      },
-      expectedSuccess: false,
-      expectedOwnershipLost: false,
-      expectedAttempts: 3,
-    },
-    {
-      name: "Lease ownership lost",
-      renew: () => false,
-      expectedSuccess: false,
-      expectedOwnershipLost: true,
-      expectedAttempts: 1,
-    },
-  ];
+    expectedSuccess: true,
+    expectedOwnershipLost: false,
+    expectedAttempts: 2,
+  },
+  {
+    name: "Successful renewal after two failures",
+    renew: (attempt) => {
+      if (attempt < 3) {
+        throw new Error("Temporary MongoDB error");
+      }
 
-  let passed = 0;
+      return true;
+    },
+    expectedSuccess: true,
+    expectedOwnershipLost: false,
+    expectedAttempts: 3,
+  },
+  {
+    name: "Persistent MongoDB failure",
+    renew: () => {
+      throw new Error("MongoDB unavailable");
+    },
+    expectedSuccess: false,
+    expectedOwnershipLost: false,
+    expectedAttempts: 3,
+  },
+  {
+    name: "Lease ownership lost",
+    renew: () => false,
+    expectedSuccess: false,
+    expectedOwnershipLost: true,
+    expectedAttempts: 1,
+  },
+];
 
-  for (const scenario of scenarios) {
+for (const scenario of scenarios) {
+  test(scenario.name, async () => {
     let attempts = 0;
-
-    console.log(`\n--- ${scenario.name} ---`);
 
     const mockRenewLease = async () => {
       attempts++;
+
       return scenario.renew(attempts);
     };
 
@@ -54,26 +71,22 @@ const testHeartbeatRetry = async () => {
       mockRenewLease,
     );
 
-    console.log("Final Result:", result);
-    console.log("Total Attempts:", attempts);
+    assert.equal(
+      result.success,
+      scenario.expectedSuccess,
+      "Unexpected renewal result",
+    );
 
-    if (
-      result.success === scenario.expectedSuccess &&
-      result.ownershipLost === scenario.expectedOwnershipLost &&
-      attempts === scenario.expectedAttempts
-    ) {
-      passed++;
-      console.log("TEST PASSED");
-    } else {
-      console.log("TEST FAILED");
-    }
-  }
+    assert.equal(
+      result.ownershipLost,
+      scenario.expectedOwnershipLost,
+      "Unexpected lease ownership status",
+    );
 
-  console.log(`\nTests passed: ${passed}/${scenarios.length}`);
-
-  if (passed !== scenarios.length) {
-    process.exitCode = 1;
-  }
-};
-
-testHeartbeatRetry();
+    assert.equal(
+      attempts,
+      scenario.expectedAttempts,
+      "Unexpected number of renewal attempts",
+    );
+  });
+}
