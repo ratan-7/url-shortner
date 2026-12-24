@@ -1,17 +1,34 @@
 import "../setup.js";
 import { env } from "../../src/config/env.js";
-
 import mongoose from "mongoose";
 import { randomUUID } from "node:crypto";
+import test from "node:test";
+import assert from "node:assert/strict";
 import OutboxEvent from "../../src/infrastructure/queue/outbox.model.js";
 
-const testPublishingFailure = async () => {
-  const eventId = `invalid:${randomUUID()}`;
-  let exitCode = 1;
+test("Outbox publishing failure and exponential backoff", async (t) => {
+  const eventId = randomUUID();
+  const dbName = `outbox_test_${randomUUID().slice(0, 8)}`;
+
+  const failureMessage = "Simulated Redis publishing failure";
+
+  const mockAddAnalyticsJob = t.mock.fn(async () => {
+    throw new Error(failureMessage);
+  });
 
   try {
     await mongoose.connect(env.MONGODB_URI, {
-      dbName: `outbox_test_${randomUUID().slice(0, 8)}`,
+      dbName,
+    });
+
+    await OutboxEvent.init();
+
+    console.log("Test database connected:", dbName);
+
+    t.mock.module("../../src/infrastructure/queue/analytics.producer.js", {
+      exports: {
+        addAnalyticsJob: mockAddAnalyticsJob,
+      },
     });
 
     const { publishPendingEvents } =
@@ -27,106 +44,108 @@ const testPublishingFailure = async () => {
         userAgent: "publishing-failure-test",
       },
       status: "pending",
-      attempts: 3,
+      attempts: 0,
     });
 
-    console.log("Test event created:", eventId);
+    const expectedDelays = [5000, 10000, 20000, 40000];
+
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      const startedAt = Date.now();
+
+      await publishPendingEvents();
+
+      const finishedAt = Date.now();
+
+      const updatedEvent = await OutboxEvent.findById(event._id).lean();
+
+      assert.ok(updatedEvent);
+
+      assert.equal(updatedEvent.attempts, attempt);
+
+      assert.equal(updatedEvent.leaseToken, null);
+
+      assert.equal(updatedEvent.processingAt, null);
+
+      assert.equal(updatedEvent.publishedAt, null);
+
+      assert.equal(updatedEvent.lastError, failureMessage);
+
+      assert.equal(mockAddAnalyticsJob.mock.callCount(), attempt);
+
+      if (attempt < 5) {
+        const expectedDelay = expectedDelays[attempt - 1];
+
+        assert.equal(updatedEvent.status, "pending");
+
+        assert.ok(updatedEvent.nextAttemptAt instanceof Date);
+
+        const retryAt = updatedEvent.nextAttemptAt.getTime();
+
+        assert.ok(
+          retryAt >= startedAt + expectedDelay &&
+            retryAt <= finishedAt + expectedDelay,
+          `Incorrect retry delay for attempt ${attempt}`,
+        );
+
+        console.log(
+          `PASS: Attempt ${attempt} scheduled retry after ${expectedDelay / 1000}s`,
+        );
+
+        await publishPendingEvents();
+
+        const beforeRetry = await OutboxEvent.findById(event._id).lean();
+
+        assert.equal(beforeRetry.status, "pending");
+
+        assert.equal(beforeRetry.attempts, attempt);
+
+        assert.equal(beforeRetry.nextAttemptAt.getTime(), retryAt);
+
+        assert.equal(mockAddAnalyticsJob.mock.callCount(), attempt);
+
+        console.log("PASS: Immediate retry prevented");
+
+        await OutboxEvent.updateOne(
+          {
+            _id: event._id,
+            status: "pending",
+          },
+          {
+            $set: {
+              nextAttemptAt: new Date(Date.now() - 1000),
+            },
+          },
+        );
+      } else {
+        assert.equal(updatedEvent.status, "failed");
+
+        assert.equal(updatedEvent.nextAttemptAt, null);
+
+        console.log("PASS: Maximum attempts reached");
+      }
+    }
 
     await publishPendingEvents();
 
-    const updatedEvent = await OutboxEvent.findById(event._id);
+    const finalEvent = await OutboxEvent.findById(event._id).lean();
 
-    console.log("Final Event:", {
-      status: updatedEvent.status,
-      attempts: updatedEvent.attempts,
-      leaseToken: updatedEvent.leaseToken,
-      processingAt: updatedEvent.processingAt,
-      lastError: updatedEvent.lastError,
-      nextAttemptAt: updatedEvent.nextAttemptAt,
-      retryDelaySeconds: updatedEvent.nextAttemptAt
-        ? Math.round((updatedEvent.nextAttemptAt.getTime() - Date.now()) / 1000)
-        : null,
-    });
+    assert.equal(finalEvent.status, "failed");
+    assert.equal(finalEvent.attempts, 5);
+    assert.equal(finalEvent.nextAttemptAt, null);
+    assert.equal(mockAddAnalyticsJob.mock.callCount(), 5);
 
-    if (
-      updatedEvent.nextAttemptAt instanceof Date &&
-      updatedEvent.nextAttemptAt.getTime() > Date.now() &&
-      updatedEvent.status === "pending" &&
-      updatedEvent.attempts === 4 &&
-      updatedEvent.leaseToken === null &&
-      updatedEvent.processingAt === null &&
-      updatedEvent.lastError?.includes("Custom Id cannot contain")
-    ) {
-      console.log("Backoff scheduled successfully");
-
-      console.log("\nTesting immediate retry...");
-
-      await publishPendingEvents();
-
-      const beforeRetry = await OutboxEvent.findById(event._id);
-
-      console.log("Before retry time:", {
-        status: beforeRetry.status,
-        attempts: beforeRetry.attempts,
-      });
-
-      if (beforeRetry.status !== "pending" || beforeRetry.attempts !== 4) {
-        throw new Error("Event claimed before retry time");
-      }
-
-      console.log("Immediate retry prevented");
-
-      const waitTime = Math.max(
-        0,
-        updatedEvent.nextAttemptAt.getTime() - Date.now(),
-      );
-
-      console.log("\nWaiting for retry eligibility...");
-
-      await new Promise((resolve) => setTimeout(resolve, waitTime + 1000));
-
-      await publishPendingEvents();
-
-      const afterRetry = await OutboxEvent.findById(event._id);
-
-      console.log("After retry time:", {
-        status: afterRetry.status,
-        attempts: afterRetry.attempts,
-        nextAttemptAt: afterRetry.nextAttemptAt,
-        leaseToken: afterRetry.leaseToken,
-        processingAt: afterRetry.processingAt,
-      });
-
-      if (
-        afterRetry.status === "failed" &&
-        afterRetry.attempts === 5 &&
-        afterRetry.nextAttemptAt === null &&
-        afterRetry.leaseToken === null &&
-        afterRetry.processingAt === null
-      ) {
-        console.log("TEST PASSED");
-        exitCode = 0;
-      } else {
-        console.log("TEST FAILED");
-      }
-    } else {
-      console.log("TEST FAILED");
-    }
-  } catch (error) {
-    console.error("Test error:", error.message);
+    console.log("PASS: Failed event not automatically retried");
   } finally {
     try {
       if (mongoose.connection.readyState === 1) {
         await OutboxEvent.deleteOne({ eventId });
+
+        console.log("Test data cleaned");
       }
-    } catch (error) {
-      console.error("Cleanup failed:", error.message);
-      exitCode = 1;
+    } finally {
+      await mongoose.disconnect();
+
+      console.log("MongoDB disconnected");
     }
-
-    await mongoose.disconnect();
-    process.exit(exitCode);
   }
-};
-
-testPublishingFailure();
+});
