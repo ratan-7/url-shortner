@@ -290,24 +290,46 @@ const publishPendingEvents = async () => {
   }
 };
 
-let isPublishing = false;
+let currentBatch = null;
+let publisherTimer = null;
 
 const startOutboxPublisher = () => {
-  const publisherTimer = setInterval(async () => {
-    if (isPublishing) return;
+  if (publisherTimer) return publisherTimer;
 
-    isPublishing = true;
+  publisherTimer = setInterval(() => {
+    if (currentBatch) return;
 
-    try {
-      await publishPendingEvents();
-    } catch (error) {
-      console.error("Outbox Publisher Error:", error.message);
-    } finally {
-      isPublishing = false;
-    }
+    currentBatch = publishPendingEvents()
+      .catch((error) => {
+        console.error("Outbox Publisher Error:", error.message);
+      })
+      .finally(() => {
+        currentBatch = null;
+      });
   }, POLL_INTERVAL);
 
   return publisherTimer;
 };
 
-export { publishPendingEvents, startOutboxPublisher, renewLeaseWithRetry };
+const stopOutboxPublisher = async () => {
+  if (publisherTimer) {
+    clearInterval(publisherTimer);
+    publisherTimer = null;
+
+    console.log("Outbox polling stopped");
+  }
+
+  if (currentBatch) {
+    console.log("Waiting for active outbox batch...");
+    await currentBatch;
+  }
+
+  console.log("Outbox publisher stopped");
+};
+
+export {
+  publishPendingEvents,
+  startOutboxPublisher,
+  stopOutboxPublisher,
+  renewLeaseWithRetry,
+};

@@ -13,4 +13,14 @@ const getAnalyticsQueue = () => {
   return analyticsQueue;
 };
 
-export { getAnalyticsQueue };
+const closeAnalyticsQueue = async () => {
+  if (!analyticsQueue) return;
+
+  await analyticsQueue.close();
+
+  analyticsQueue = null;
+
+  console.log("Analytics queue closed");
+};
+
+export { getAnalyticsQueue, closeAnalyticsQueue };
