@@ -2,6 +2,7 @@ import express from "express";
 import helmet from "helmet";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import { createHmac, randomBytes } from "node:crypto";
 import { env } from "./config/env.js";
 import errorHandler from "./middleware/errorHandler.js";
 import userRoutes from "./modules/users/user.routes.js";
@@ -14,6 +15,37 @@ import csrfProtection from "./middleware/csrfProtection.js";
 const app = express();
 
 app.set("trust proxy", "loopback");
+
+const diagnosticKey = randomBytes(32);
+
+const maskIP = (ip) =>
+  createHmac("sha256", diagnosticKey)
+    .update(ip || "unknown")
+    .digest("hex")
+    .slice(0, 12);
+
+app.use((req, res, next) => {
+  if (
+    env.NODE_ENV === "production" &&
+    req.method === "GET" &&
+    req.path === "/api/v1/auth/session" &&
+    req.query.proxyCheck === "1"
+  ) {
+    const forwarded = (req.get("x-forwarded-for") || "")
+      .split(",")
+      .map((ip) => ip.trim())
+      .filter(Boolean);
+
+    console.log("Proxy diagnostic:", {
+      expressIP: maskIP(req.ip),
+      socketIP: maskIP(req.socket.remoteAddress),
+      forwardedIPs: forwarded.map(maskIP),
+      trustedIPs: req.ips.map(maskIP),
+    });
+  }
+
+  next();
+});
 
 const isDevelopment = app.get("env") === "development";
 
