@@ -1,86 +1,147 @@
 import "../setup.js";
 import { env } from "../../src/config/env.js";
-
-
 import mongoose from "mongoose";
-import { randomUUID } from "crypto";
+import { randomUUID } from "node:crypto";
+import test from "node:test";
+import assert from "node:assert/strict";
 import OutboxEvent from "../../src/infrastructure/queue/outbox.model.js";
 
-const testLeaseRecovery = async () => {
-  try {
-    await mongoose.connect(env.MONGODB_URI);
+test("Outbox lease ownership protection", async (t) => {
+  const dbName = `outbox_test_${randomUUID().slice(0, 8)}`;
 
-    const { publishPendingEvents } =
-      await import("../../src/infrastructure/queue/outbox.publisher.js");
+  let simulateFailure = false;
+  let originalToken = null;
+  let newToken = null;
+  let ownershipChanged = false;
 
-    const eventId = randomUUID();
+  const mockAddAnalyticsJob = t.mock.fn(async (payload) => {
+    const event = await OutboxEvent.findOne({
+      eventId: payload.eventId,
+    }).lean();
 
-    const event = await OutboxEvent.create({
-      eventId,
-      eventType: "click",
-      payload: {
-        eventId,
-        urlId: "6b1bcd891555f1dfd44daf2c",
-        referer: null,
-        userAgent: "lease-ownership-test",
-      },
-      status: "pending",
-      processingAt: null,
-      attempts: 0,
-    });
-
-    console.log("Test event created:", event.eventId);
-
-    const publisherPromise = publishPendingEvents();
-
-    // Wait until Publisher A claims the event.
-    let claimedEvent = null;
-
-    for (let i = 0; i < 30; i++) {
-      claimedEvent = await OutboxEvent.findById(event._id);
-
-      if (claimedEvent?.status === "processing") break;
-
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-
-    if (!claimedEvent?.leaseToken) {
-      throw new Error("Publisher did not claim the event");
-    }
+    originalToken = event.leaseToken;
+    newToken = randomUUID();
 
     console.log("Publisher A claimed event");
 
-    // Simulate Publisher B taking ownership.
-    await OutboxEvent.updateOne(
+    const result = await OutboxEvent.updateOne(
       {
         _id: event._id,
         status: "processing",
+        leaseToken: originalToken,
       },
       {
         $set: {
-          leaseToken: randomUUID(),
+          leaseToken: newToken,
+          processingAt: new Date(),
         },
       },
     );
 
+    ownershipChanged = result.modifiedCount === 1;
+
     console.log("Publisher B changed lease token");
 
-    await new Promise((resolve) => setTimeout(resolve, 6000));
+    if (simulateFailure) {
+      throw new Error("Simulated queue failure");
+    }
+  });
 
-    await publisherPromise;
-
-    const updatedEvent = await OutboxEvent.findById(event._id);
-
-    console.log("Final Event:", {
-      status: updatedEvent.status,
-      attempts: updatedEvent.attempts,
-      leaseToken: updatedEvent.leaseToken,
+  try {
+    await mongoose.connect(env.MONGODB_URI, {
+      dbName,
     });
-  } catch (error) {
-    console.error("Test failed:", error.message);
+
+    await OutboxEvent.init();
+
+    console.log("Test database connected:", dbName);
+
+    t.mock.module("../../src/infrastructure/queue/analytics.producer.js", {
+      exports: {
+        addAnalyticsJob: mockAddAnalyticsJob,
+      },
+    });
+
+    const { publishPendingEvents } =
+      await import("../../src/infrastructure/queue/outbox.publisher.js");
+
+    const scenarios = [
+      {
+        name: "Ownership lost during successful enqueue",
+        failure: false,
+      },
+      {
+        name: "Ownership lost during failed enqueue",
+        failure: true,
+      },
+    ];
+
+    for (const scenario of scenarios) {
+      await t.test(scenario.name, async () => {
+        const eventId = randomUUID();
+
+        simulateFailure = scenario.failure;
+        originalToken = null;
+        newToken = null;
+        ownershipChanged = false;
+
+        mockAddAnalyticsJob.mock.resetCalls();
+
+        try {
+          const event = await OutboxEvent.create({
+            eventId,
+            eventType: "click",
+            payload: {
+              eventId,
+              urlId: new mongoose.Types.ObjectId().toString(),
+              referer: null,
+              userAgent: "lease-ownership-test",
+            },
+            status: "pending",
+            attempts: 0,
+          });
+
+          await publishPendingEvents();
+
+          const updatedEvent = await OutboxEvent.findById(event._id).lean();
+
+          assert.ok(updatedEvent);
+          assert.ok(originalToken);
+          assert.ok(newToken);
+
+          assert.equal(ownershipChanged, true);
+
+          assert.notEqual(originalToken, newToken);
+
+          assert.equal(updatedEvent.status, "processing");
+
+          assert.equal(updatedEvent.leaseToken, newToken);
+
+          assert.equal(updatedEvent.attempts, 1);
+
+          assert.equal(updatedEvent.publishedAt, null);
+
+          assert.equal(updatedEvent.nextAttemptAt, null);
+
+          assert.equal(updatedEvent.lastError, null);
+
+          assert.ok(updatedEvent.processingAt instanceof Date);
+
+          assert.equal(mockAddAnalyticsJob.mock.callCount(), 1);
+
+          console.log("PASS: New ownership preserved");
+
+          console.log("PASS: Stale publisher cannot overwrite event");
+        } finally {
+          await OutboxEvent.deleteOne({ eventId });
+
+          console.log("Test data cleaned");
+        }
+      });
+    }
   } finally {
     await mongoose.disconnect();
-  }
-};
 
-testLeaseRecovery();
+    console.log("MongoDB disconnected");
+  }
+});
