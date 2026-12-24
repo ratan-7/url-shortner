@@ -3,23 +3,47 @@ import { env } from "../../src/config/env.js";
 
 import mongoose from "mongoose";
 import { randomUUID } from "node:crypto";
-import { mock } from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 
 import OutboxEvent from "../../src/infrastructure/queue/outbox.model.js";
 import { retryFailedEvent } from "../../src/infrastructure/queue/outbox.retry.js";
 
-const main = async () => {
+const createEvent = async (status) => {
   const eventId = randomUUID();
 
-  const mockAddAnalyticsJob = mock.fn(async () => {});
+  return OutboxEvent.create({
+    eventId,
+    eventType: "click",
+    payload: {
+      eventId,
+      urlId: new mongoose.Types.ObjectId().toString(),
+      userAgent: "manual-retry-test",
+    },
+    status,
+    attempts: status === "failed" ? 5 : 1,
+    lastError: status === "failed" ? "Simulated publishing failure" : null,
+    nextAttemptAt: status === "failed" ? new Date(Date.now() + 60000) : null,
+    leaseToken:
+      status === "processing" || status === "failed" ? randomUUID() : null,
+    processingAt:
+      status === "processing" || status === "failed" ? new Date() : null,
+    publishedAt: status === "published" ? new Date() : null,
+  });
+};
+
+test("Outbox manual retry", async (t) => {
+  const dbName = `outbox_test_${randomUUID().slice(0, 8)}`;
 
   try {
-    await mongoose.connect(env.MONGODB_URI, {
-      dbName: `outbox_test_${randomUUID().slice(0, 8)}`,
-    });
+    await mongoose.connect(env.MONGODB_URI, { dbName });
+    await OutboxEvent.init();
 
-    mock.module("../../src/infrastructure/queue/analytics.producer.js", {
+    console.log("Test database connected:", dbName);
+
+    const mockAddAnalyticsJob = t.mock.fn(async () => {});
+
+    t.mock.module("../../src/infrastructure/queue/analytics.producer.js", {
       exports: {
         addAnalyticsJob: mockAddAnalyticsJob,
       },
@@ -28,86 +52,108 @@ const main = async () => {
     const { publishPendingEvents } =
       await import("../../src/infrastructure/queue/outbox.publisher.js");
 
-    await OutboxEvent.create({
-      eventId,
-      eventType: "click",
-      payload: {
-        eventId,
-        urlId: new mongoose.Types.ObjectId().toString(),
-        userAgent: "manual-retry-test",
-      },
-      status: "failed",
-      attempts: 5,
-      lastError: "Simulated publishing failure",
-      nextAttemptAt: new Date(Date.now() + 60000),
-      leaseToken: randomUUID(),
-      processingAt: new Date(),
+    await t.test("Failed event can be retried and published", async () => {
+      const event = await createEvent("failed");
+
+      const result = await retryFailedEvent(event.eventId);
+
+      assert.equal(result, true);
+
+      const pending = await OutboxEvent.findById(event._id).lean();
+
+      assert.equal(pending.status, "pending");
+      assert.equal(pending.attempts, 0);
+      assert.equal(pending.lastError, null);
+      assert.equal(pending.leaseToken, null);
+      assert.equal(pending.processingAt, null);
+      assert.equal(pending.nextAttemptAt, null);
+      assert.equal(pending.publishedAt, null);
+      assert.deepEqual(pending.payload, event.payload);
+
+      await publishPendingEvents();
+
+      const published = await OutboxEvent.findById(event._id).lean();
+
+      assert.equal(published.status, "published");
+      assert.equal(published.attempts, 1);
+      assert.equal(published.lastError, null);
+      assert.equal(published.leaseToken, null);
+      assert.equal(published.processingAt, null);
+      assert.equal(published.nextAttemptAt, null);
+      assert.ok(published.publishedAt instanceof Date);
+
+      assert.equal(mockAddAnalyticsJob.mock.callCount(), 1);
+
+      assert.equal(
+        mockAddAnalyticsJob.mock.calls[0].arguments[0].eventId,
+        event.eventId,
+      );
     });
 
-    console.log("Failed test event created:", eventId);
+    for (const status of ["pending", "processing", "published"]) {
+      await t.test(`${status} event cannot be retried`, async () => {
+        const event = await createEvent(status);
 
-    const retried = await retryFailedEvent(eventId);
+        const before = await OutboxEvent.findById(event._id).lean();
 
-    assert.equal(retried, true);
+        const result = await retryFailedEvent(event.eventId);
 
-    console.log("Manual retry PASSED");
+        const after = await OutboxEvent.findById(event._id).lean();
 
-    const pendingEvent = await OutboxEvent.findOne({ eventId });
+        assert.equal(result, false);
+        assert.deepEqual(after, before);
+      });
+    }
 
-    console.log("After manual retry:", {
-      status: pendingEvent.status,
-      attempts: pendingEvent.attempts,
-      nextAttemptAt: pendingEvent.nextAttemptAt,
-      leaseToken: pendingEvent.leaseToken,
-      processingAt: pendingEvent.processingAt,
-      lastError: pendingEvent.lastError,
+    await t.test("Non-existing event cannot be retried", async () => {
+      const eventId = randomUUID();
+
+      const result = await retryFailedEvent(eventId);
+
+      assert.equal(result, false);
+
+      const event = await OutboxEvent.findOne({ eventId });
+
+      assert.equal(event, null);
     });
 
-    assert.equal(pendingEvent.status, "pending");
-    assert.equal(pendingEvent.attempts, 0);
-    assert.equal(pendingEvent.nextAttemptAt, null);
-    assert.equal(pendingEvent.leaseToken, null);
-    assert.equal(pendingEvent.processingAt, null);
-    assert.equal(pendingEvent.lastError, null);
+    await t.test("Concurrent manual retries succeed only once", async () => {
+      const event = await createEvent("failed");
 
-    console.log("Metadata reset PASSED");
+      const results = await Promise.all(
+        Array.from({ length: 10 }, () => retryFailedEvent(event.eventId)),
+      );
 
-    await publishPendingEvents();
+      assert.equal(results.filter((result) => result === true).length, 1);
+      assert.equal(results.filter((result) => result === false).length, 9);
 
-    const publishedEvent = await OutboxEvent.findOne({ eventId });
+      const updated = await OutboxEvent.findById(event._id).lean();
 
-    assert.equal(publishedEvent.status, "published");
-    assert.equal(publishedEvent.attempts, 1);
-    assert.equal(publishedEvent.nextAttemptAt, null);
-    assert.ok(publishedEvent.publishedAt instanceof Date);
-    assert.equal(mockAddAnalyticsJob.mock.callCount(), 1);
+      assert.equal(updated.status, "pending");
+      assert.equal(updated.attempts, 0);
+      assert.equal(updated.lastError, null);
+      assert.equal(updated.leaseToken, null);
+      assert.equal(updated.processingAt, null);
+      assert.equal(updated.nextAttemptAt, null);
 
-    console.log("Immediate publishing PASSED");
-
-    const retryPublished = await retryFailedEvent(eventId);
-
-    assert.equal(retryPublished, false);
-
-    console.log("Published event retry protection PASSED");
-
-    console.log("\nALL TESTS PASSED (4/4)");
-  } catch (error) {
-    console.error("TEST FAILED:", error.message);
-    process.exitCode = 1;
+      console.log("Successful retries: 1");
+      console.log("Rejected retries: 9");
+    });
   } finally {
-    mock.restoreAll();
-
     try {
-      if (mongoose.connection.readyState === 1) {
-        await OutboxEvent.deleteOne({ eventId });
+      if (
+        mongoose.connection.readyState === 1 &&
+        mongoose.connection.name === dbName
+      ) {
+        await OutboxEvent.deleteMany({
+          "payload.userAgent": "manual-retry-test",
+        });
+
+        console.log("Test data cleaned");
       }
-    } catch (error) {
-      console.error("Cleanup failed:", error.message);
-      process.exitCode = 1;
     } finally {
       await mongoose.disconnect();
+      console.log("MongoDB disconnected");
     }
   }
-};
-
-await main();
+});
