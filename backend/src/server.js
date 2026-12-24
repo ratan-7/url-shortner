@@ -1,6 +1,9 @@
 import app from "./app.js";
 import connectDB from "./infrastructure/database/connection.js";
-import { connectRedis } from "./infrastructure/redis/connection.js";
+import {
+  connectRedis,
+  redisClient,
+} from "./infrastructure/redis/connection.js";
 import { env } from "./config/env.js";
 import { startAnalyticsWorker } from "./infrastructure/queue/analytics.worker.js";
 import { startOutboxPublisher } from "./infrastructure/queue/outbox.publisher.js";
@@ -11,23 +14,34 @@ const startServer = async () => {
   let publisherTimer = null;
   try {
     await connectDB();
-    try {
-      await connectRedis();
-      analyticsWorker = startAnalyticsWorker();
-      console.log("Analytics Worker Started");
-      publisherTimer = startOutboxPublisher();
-      console.log("Outbox Publisher Started");
-    } catch (error) {
-      console.error(
-        "Redis unavailable. Continuing without Redis:",
-        error.message,
-      );
-    }
+
+    const startBackgroundServices = () => {
+      try {
+        if (!analyticsWorker) {
+          analyticsWorker = startAnalyticsWorker();
+          console.log("Analytics Worker Started");
+        }
+
+        if (!publisherTimer) {
+          publisherTimer = startOutboxPublisher();
+          console.log("Outbox Publisher Started");
+        }
+      } catch (error) {
+        console.error("Background services startup failed:", error.message);
+      }
+    };
+
+    redisClient.on("ready", startBackgroundServices);
+
+    void connectRedis().catch((error) => {
+      console.error("Redis connection failed:", error.message);
+    });
     server = app.listen(env.PORT, () => {
       console.log(`Server running on port ${env.PORT}`);
     });
 
     const shutdown = async (signal) => {
+      redisClient.off("ready", startBackgroundServices);
       console.log(`${signal} received. Shutting down...`);
 
       try {

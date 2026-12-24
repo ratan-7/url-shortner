@@ -31,11 +31,10 @@ const findUrlInMongoDB = async (shortCode) => {
 };
 
 const findOriginalUrl = async (shortCode) => {
- if (!redisClient.isReady) {
+  if (!redisClient.isReady) {
     console.log("Redis unavailable. Using MongoDB fallback.");
     return await findUrlInMongoDB(shortCode);
   }
-
 
   const cacheKey = `url:${shortCode}`;
   const cachedUrl = await getCache(cacheKey);
@@ -61,6 +60,9 @@ const findOriginalUrl = async (shortCode) => {
   console.log("Lock acquired:", lockAcquired);
 
   if (!lockAcquired) {
+    if (!redisClient.isReady) {
+      return await findUrlInMongoDB(shortCode);
+    }
     const retryDelays = [100, 200, 400, 800];
     for (const delay of retryDelays) {
       await new Promise((resolve) => setTimeout(resolve, delay));
@@ -84,7 +86,9 @@ const findOriginalUrl = async (shortCode) => {
         };
       }
     }
-
+    if (!redisClient.isReady) {
+      return await findUrlInMongoDB(shortCode);
+    }
     throw new Error("Please retry your request");
   }
 
