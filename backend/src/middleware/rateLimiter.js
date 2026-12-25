@@ -14,19 +14,15 @@ const createRateLimiter = ({
         throw new Error("Redis unavailable");
       }
 
-      if (requireSignedIp) {
-        const verifiedIp = getClientIp(req);
+      const ip = requireSignedIp ? getClientIp(req) : req.ip;
 
-        console.log("Proxy verification:", {
-          prefix,
-          hasClientIp: Boolean(req.get("x-proxy-client-ip")),
-          hasTimestamp: Boolean(req.get("x-proxy-timestamp")),
-          hasSignature: Boolean(req.get("x-proxy-signature")),
-          verified: Boolean(verifiedIp),
+      if (!ip) {
+        return res.status(403).json({
+          success: false,
+          message: "Request verification failed",
         });
       }
 
-      const ip = req.ip;
       const now = Math.floor(Date.now() / 1000);
       const windowId = Math.floor(now / windowSize);
 
