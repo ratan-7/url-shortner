@@ -1,10 +1,12 @@
 import { redisClient } from "../infrastructure/redis/connection.js";
+import { getClientIp } from "../utils/getClientIp.js";
 
 const createRateLimiter = ({
   prefix,
   limit,
   windowSize,
   failOpen = false,
+  requireSignedIp = false,
 }) => {
   return async (req, res, next) => {
     try {
@@ -12,15 +14,25 @@ const createRateLimiter = ({
         throw new Error("Redis unavailable");
       }
 
+      if (requireSignedIp) {
+        const verifiedIp = getClientIp(req);
+
+        console.log("Proxy verification:", {
+          prefix,
+          hasClientIp: Boolean(req.get("x-proxy-client-ip")),
+          hasTimestamp: Boolean(req.get("x-proxy-timestamp")),
+          hasSignature: Boolean(req.get("x-proxy-signature")),
+          verified: Boolean(verifiedIp),
+        });
+      }
+
       const ip = req.ip;
       const now = Math.floor(Date.now() / 1000);
       const windowId = Math.floor(now / windowSize);
 
-      const currentKey =
-        `rate-limit:${prefix}:${ip}:window:${windowId}`;
+      const currentKey = `rate-limit:${prefix}:${ip}:window:${windowId}`;
 
-      const previousKey =
-        `rate-limit:${prefix}:${ip}:window:${windowId - 1}`;
+      const previousKey = `rate-limit:${prefix}:${ip}:window:${windowId - 1}`;
 
       const elapsed = now % windowSize;
 
@@ -50,11 +62,7 @@ const createRateLimiter = ({
 
       const result = await redisClient.eval(script, {
         keys: [currentKey, previousKey],
-        arguments: [
-          String(elapsed),
-          String(windowSize),
-          String(limit),
-        ],
+        arguments: [String(elapsed), String(windowSize), String(limit)],
       });
 
       const [allowed] = result;
@@ -91,12 +99,14 @@ const loginLimiter = createRateLimiter({
   prefix: "login",
   limit: 10,
   windowSize: 60,
+  requireSignedIp: true,
 });
 
 const registerLimiter = createRateLimiter({
   prefix: "register",
   limit: 5,
   windowSize: 900,
+  requireSignedIp: true,
 });
 
 export { rateLimiter, loginLimiter, registerLimiter };

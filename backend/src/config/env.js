@@ -86,4 +86,5 @@ export const env = Object.freeze({
   REDIS_URL: process.env.REDIS_URL,
   FRONTEND_URL: process.env.FRONTEND_URL,
   GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
+  PROXY_SECRET: process.env.PROXY_SECRET,
 });
