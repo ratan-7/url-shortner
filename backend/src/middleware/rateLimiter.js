@@ -1,5 +1,9 @@
 import { redisClient } from "../infrastructure/redis/connection.js";
 import { getClientIp } from "../utils/getClientIp.js";
+import { createHmac, randomBytes } from "node:crypto";
+import { env } from "../config/env.js";
+
+const diagnosticKey = randomBytes(32);
 
 const createRateLimiter = ({
   prefix,
@@ -62,6 +66,24 @@ const createRateLimiter = ({
       });
 
       const [allowed] = result;
+
+      if (
+        env.NODE_ENV === "production" &&
+        requireSignedIp &&
+        req.query.ipCheck === "1"
+      ) {
+        const maskedIp = createHmac("sha256", diagnosticKey)
+          .update(ip)
+          .digest("hex")
+          .slice(0, 12);
+
+        console.log("Rate limit diagnostic:", {
+          prefix,
+          maskedIp,
+          allowed: allowed === 1,
+          windowId,
+        });
+      }
 
       if (allowed === 0) {
         return res.status(429).json({
