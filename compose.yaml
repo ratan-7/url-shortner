@@ -1,0 +1,194 @@
+name: url-shortener
+
+services:
+
+  # MongoDB Database
+  mongo:
+    image: mongo:7.0
+    restart: unless-stopped
+
+    command:
+      - mongod
+      - --replSet
+      - rs0
+      - --bind_ip_all
+
+    volumes:
+      - mongo-data:/data/db
+      - mongo-config:/data/configdb
+
+    networks:
+      - app-network
+
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "quit(db.adminCommand({ ping: 1 }).ok === 1 ? 0 : 1)"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+    stop_grace_period: 30s
+
+
+  # MongoDB Replica Set Initialization
+  mongo-init:
+    image: mongo:7.0
+    restart: "no"
+
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+    networks:
+      - app-network
+
+    entrypoint:
+      - mongosh
+      - "mongodb://mongo:27017/admin?directConnection=true"
+      - --quiet
+      - --eval
+
+    command:
+      - |
+        try {
+          const status = rs.status();
+
+          if (status.set !== "rs0") {
+            throw new Error("Unexpected replica set name");
+          }
+
+          print("Replica set already initialized");
+
+        } catch (error) {
+          if (error.code !== 94) {
+            throw error;
+          }
+
+          print("Initializing replica set");
+
+          const result = rs.initiate({
+            _id: "rs0",
+            members: [
+              {
+                _id: 0,
+                host: "mongo:27017"
+              }
+            ]
+          });
+
+          if (result.ok !== 1) {
+            throw new Error("Replica set initialization failed");
+          }
+        }
+
+        for (let i = 0; i < 60; i++) {
+          const result = db.adminCommand({ hello: 1 });
+
+          if (result.isWritablePrimary && result.setName === "rs0") {
+            print("MongoDB replica set is ready");
+            quit(0);
+          }
+
+          sleep(1000);
+        }
+
+        throw new Error("MongoDB primary election timed out");
+
+
+  # Redis
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory-policy
+      - noeviction
+
+    volumes:
+      - redis-data:/data
+
+    networks:
+      - app-network
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "redis-cli ping | grep -qx PONG"
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+    stop_grace_period: 30s
+
+
+  # Backend Application
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+
+    image: url-shortener-backend:1.0
+
+    restart: unless-stopped
+
+    env_file:
+      - ./backend/.env.docker
+
+    ports:
+      - "127.0.0.1:9001:8000"
+
+    depends_on:
+      mongo-init:
+        condition: service_completed_successfully
+
+      redis:
+        condition: service_started
+
+    networks:
+      - app-network
+
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - |
+          fetch("http://127.0.0.1:8000/health/ready")
+            .then(res => process.exit(res.ok ? 0 : 1))
+            .catch(() => process.exit(1))
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+    stop_grace_period: 30s
+
+
+# Docker Networks
+networks:
+  app-network:
+    driver: bridge
+
+
+# Persistent Storage
+volumes:
+  mongo-data:
+    external: true
+    name: url-shortener-mongo-data
+
+  redis-data:
+    external: true
+    name: url-shortener-redis-data
+
+  mongo-config:
