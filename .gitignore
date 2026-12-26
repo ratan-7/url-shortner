@@ -5,7 +5,11 @@ frontend/node_modules
 .env.*
 !.env.example
 !.env.test.example
+!.env.docker.example
 
 
 # Local performance benchmark outputs
 performance-tests/*.txt
+
+# Local Docker Compose overrides
+/compose.override.yaml

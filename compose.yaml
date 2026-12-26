@@ -1,7 +1,6 @@
 name: url-shortener
 
 services:
-
   # MongoDB Database
   mongo:
     image: mongo:7.0
@@ -33,7 +32,6 @@ services:
       start_period: 10s
 
     stop_grace_period: 30s
-
 
   # MongoDB Replica Set Initialization
   mongo-init:
@@ -99,7 +97,6 @@ services:
 
         throw new Error("MongoDB primary election timed out");
 
-
   # Redis
   redis:
     image: redis:7-alpine
@@ -130,7 +127,6 @@ services:
       start_period: 5s
 
     stop_grace_period: 30s
-
 
   # Backend Application
   backend:
@@ -174,21 +170,13 @@ services:
 
     stop_grace_period: 30s
 
-
 # Docker Networks
 networks:
   app-network:
     driver: bridge
 
-
 # Persistent Storage
 volumes:
   mongo-data:
-    external: true
-    name: url-shortener-mongo-data
-
   redis-data:
-    external: true
-    name: url-shortener-redis-data
-
   mongo-config:
