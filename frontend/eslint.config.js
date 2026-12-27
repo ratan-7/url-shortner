@@ -19,7 +19,7 @@ export default defineConfig([
     },
   },
   {
-    files: ["middleware.js"],
+    files: ["middleware.js", "nginx/auth.js"],
     languageOptions: {
       globals: {
         process: "readonly",

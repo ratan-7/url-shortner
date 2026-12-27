@@ -170,6 +170,44 @@ services:
 
     stop_grace_period: 30s
 
+  # Frontend Application
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: /api/v1
+        VITE_BASE_URL: http://localhost:9001
+        VITE_GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+
+    image: url-shortener-frontend:1.0
+
+    environment:
+      PROXY_SECRET: ${PROXY_SECRET:?PROXY_SECRET is required}
+
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:5173:80"
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
+    networks:
+      - app-network
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "wget -q -O /dev/null http://127.0.0.1/health || exit 1"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+    stop_grace_period: 15s
+
 # Docker Networks
 networks:
   app-network:

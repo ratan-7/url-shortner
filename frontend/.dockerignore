@@ -1,0 +1,31 @@
+# Dependencies
+node_modules
+
+# Build output
+dist
+dist-ssr
+
+# Environment variables
+.env
+.env.*
+*.local
+
+# Logs
+*.log
+logs
+
+# Git
+.git
+.gitignore
+
+# Editor
+.vscode
+.idea
+
+# Documentation
+*.md
+
+# Vercel-specific files
+.vercel
+vercel.json
+middleware.js
