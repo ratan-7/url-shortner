@@ -13,6 +13,8 @@ The redirect handler waits for an outbox write before sending the browser to its
 | Data and jobs | MongoDB Atlas, Redis-compatible storage, BullMQ         |
 | Hosting       | Vercel frontend and Render web service                  |
 
+[Run with Docker Compose](docs/DOCKER.md) · [Run with Node.js](#run-locally)
+
 ## Local performance
 
 **Analytics caught up with 30 redirects in about 9 seconds after batching, down from 52 seconds.** Three publishers polled every five seconds. Increasing each publisher from one claim to up to ten concurrent claims per poll reduced observed catch-up time by 82.7%. Each configuration ran once and the observation interval changed from roughly two seconds to one. Sustained capacity remains unknown.
@@ -128,6 +130,18 @@ Cached URLs live for up to 300 seconds, capped by the remaining link lifetime. A
 
 ## Run locally
 
+### Docker Compose
+
+Follow the [Docker setup guide](docs/DOCKER.md) to configure local secrets once. If the root `.env` already points to `backend/.env.docker`, start from the repository root with the following command.
+
+```bash
+docker compose up --build -d
+```
+
+Open [the app](http://localhost:5173). Nginx serves React and forwards API requests. Short links open on port 9001. The guide covers fresh volumes, existing data, authentication and recovery checks.
+
+### Node.js development
+
 Use Node.js with npm, MongoDB configured as a replica set for transactions, and Redis. Run these commands from the repository root in a fresh clone.
 
 ```bash
@@ -236,5 +250,5 @@ The free web service can sleep when idle. The first request may exceed the front
 ## Next steps
 
 - Verify client IP attribution for direct short URL redirects.
-- Add reproducible local infrastructure and continuous integration.
+- Add continuous integration for backend tests, frontend checks and a fresh Compose startup.
 - Repeat the scaling trials and measure sustained redirect throughput separately from health checks.
