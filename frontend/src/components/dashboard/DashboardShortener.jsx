@@ -94,7 +94,7 @@ function DashboardShortener({ onCreated }) {
               value={customAlias}
               onChange={(e) => setCustomAlias(e.target.value)}
               maxLength={30}
-              className="h-12 min-w-0 flex-1 rounded-lg border border-border bg-background px-4 text-sm text-primary outline-none transition placeholder:text-secondary/70 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 sm:flex-auto"
+              className="h-12 min-w-0 flex-none rounded-lg border border-border bg-background px-4 text-sm text-primary outline-none transition placeholder:text-secondary/70 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 sm:flex-auto"
             />
 
             <button
